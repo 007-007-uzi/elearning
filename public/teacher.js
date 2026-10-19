@@ -240,14 +240,14 @@ window.saveGrade = async (submissionId) => {
 
 // GOOGLE SEARCH INTEGRATION
 
-const GOOGLE_API_KEY = "AIzaSyC6g4fvjyf5XejBDJcnKNxHf-7eOGw5VKA"; 
-const SEARCH_ENGINE_ID = "f175f99d8403b4a8f"; 
+//const GOOGLE_API_KEY = "AIzaSyC6g4fvjyf5XejBDJcnKNxHf-7eOGw5VKA"; 
+//const SEARCH_ENGINE_ID = "f175f99d8403b4a8f"; 
 
-const searchBtn = document.getElementById("searchBtn");
-const searchInput = document.getElementById("searchInput");
-const searchResults = document.getElementById("searchResults");
+//const searchBtn = document.getElementById("searchBtn");
+//const searchInput = document.getElementById("searchInput");
+//const searchResults = document.getElementById("searchResults");
 
-if (searchBtn) {
+/*/if (searchBtn) {
     searchBtn.addEventListener("click", performSearch);
     searchInput.addEventListener("keypress", (e) => {
         if (e.key === "Enter") performSearch();
@@ -286,7 +286,7 @@ async function performSearch() {
     } catch (error) {
         searchResults.innerHTML = '<p class="text-center text-danger">Error connecting to search. Please try again later.</p>';
     }
-}
+}*/
 
 // CHAT SYSTEM LOGIC
 
