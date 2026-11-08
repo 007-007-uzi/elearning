@@ -1,230 +1,390 @@
-/* ===== COLOR THEME: teal and amber ===== */
+/* ==========================================================
+   🎨 THEME SELECTION & VARIABLES (Fixed Text Colors)
+   ========================================================== */
 :root {
-  --main: #0F766E;          /* main color: navbar, buttons, titles */
-  --main-dark: #0D5F59;     /* slightly darker: button hover */
-  --main-darker: #0B4E49;   /* darkest: button pressed */
-  --main-rgb: 15, 118, 110; /* same as --main, written as numbers */
-  --accent: #F59E0B;        /* accent color: platform name in navbar */
-  --page-bg: #F0FDFA;       /* page background */
-
-  /* Tell Bootstrap to use our main color instead of blue */
-  --bs-primary: var(--main);
-  --bs-primary-rgb: var(--main-rgb);
+  /* Default: Ocean Blue */
+  --main: #2563EB;          
+  --main-dark: #1D4ED8;     
+  --main-darker: #1E40AF;   
+  --main-rgb: 37, 99, 235;  
+  --accent: #F59E0B;        
+  --text-color: #0F172A;    /* Gehra Neela/Kaala text */
+  --heading-color: #1E293B;
+  --card-bg: #FFFFFF;
+  --border-color: #E2E8F0;
+  --text-muted: #64748B;
+  --grad-1: #E0F2FE;
+  --grad-2: #F8FAFC;
 }
 
-/* ===== The rules below use the theme, so you don't edit them ===== */
+body.theme-dark {
+  --main: #8B5CF6;          
+  --main-dark: #7C3AED;     
+  --main-darker: #6D28D9;   
+  --main-rgb: 139, 92, 246; 
+  --accent: #10B981;        
+  --text-color: #F1F5F9;    /* Safaid text */
+  --heading-color: #FFFFFF; /* Bilkul safaid headings */
+  --card-bg: #1E293B;
+  --border-color: #334155;
+  --text-muted: #CBD5E1;    /* Halka grey text */
+  --grad-1: #0F172A;
+  --grad-2: #1E1B4B;
+}
 
-/* Page background */
+body.theme-sunset {
+  --main: #EA580C;          
+  --main-dark: #C2410C;     
+  --main-darker: #9A3412;   
+  --main-rgb: 234, 88, 12;  
+  --accent: #FCD34D;        
+  --text-color: #431407;    /* Gehra Bhura/Laal text */
+  --heading-color: #7C2D12;
+  --card-bg: #FFFFFF;
+  --border-color: #FED7AA;
+  --text-muted: #9A3412;
+  --grad-1: #FFEDD5;
+  --grad-2: #FEF3C7;
+}
+
+body.theme-forest {
+  --main: #059669;          
+  --main-dark: #047857;     
+  --main-darker: #065F46;   
+  --main-rgb: 5, 150, 105;  
+  --accent: #FBBF24;        
+  --text-color: #064E3B;    /* Gehra Hara text */
+  --heading-color: #065F46;
+  --card-bg: #FFFFFF;
+  --border-color: #D1FAE5;
+  --text-muted: #047857;
+  --grad-1: #D1FAE5;
+  --grad-2: #F0FDF4;
+}
+
+body.theme-royal {
+  --main: #4F46E5;          
+  --main-dark: #4338CA;     
+  --main-darker: #3730A3;   
+  --main-rgb: 79, 70, 229;  
+  --accent: #EC4899;        
+  --text-color: #1E1B4B;    /* Gehra Neela text */
+  --heading-color: #312E81;
+  --card-bg: #FFFFFF;
+  --border-color: #C7D2FE;
+  --text-muted: #4338CA;
+  --grad-1: #E0E7FF;
+  --grad-2: #EEF2FF;
+}
+
+body.theme-rose {
+  --main: #E11D48;          
+  --main-dark: #BE123C;     
+  --main-darker: #9F1239;   
+  --main-rgb: 225, 29, 72;  
+  --accent: #F43F5E;        
+  --text-color: #4C0519;    /* Gehra Laal text */
+  --heading-color: #881337;
+  --card-bg: #FFFFFF;
+  --border-color: #FECDD3;
+  --text-muted: #BE123C;
+  --grad-1: #FFE4E6;
+  --grad-2: #FFF1F2;
+}
+
+/* ==========================================================
+   GLOBAL STYLES & GRADIENT
+   ========================================================== */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
 body {
-  background-color: var(--page-bg);
+  font-family: 'Inter', sans-serif;
+  color: var(--text-color);
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: hidden;
+  transition: background 0.5s ease, color 0.3s;
+  background: linear-gradient(-45deg, var(--grad-1), var(--grad-2), var(--grad-1), var(--grad-2));
+  background-size: 400% 400%;
+  animation: gradientMove 15s ease infinite;
 }
 
-/* Cards: rounded corners, no border */
+/* Force text colors to apply everywhere */
+p, span, div, td, th, label, small {
+  color: var(--text-color) !important;
+}
+
+@keyframes gradientMove {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* ===== ANIMATIONS ===== */
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes popIn {
+  0% { opacity: 0; transform: scale(0.8); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.card, .table-responsive, .container > h3 {
+  animation: slideUp 0.6s ease-out forwards;
+}
+
+/* ===== NAVBAR ===== */
+.navbar {
+    background-color: var(--card-bg) !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border-color);
+    animation: slideUp 0.4s ease-out forwards;
+}
+
+.navbar-brand {
+  color: var(--main) !important;
+  font-weight: 700;
+  font-size: 1.4rem;
+}
+
+/* ===== THEME SWITCHER ===== */
+.theme-switch-container {
+    position: fixed;
+    top: 80px;
+    right: 20px;
+    z-index: 2000;
+}
+
+.theme-btn {
+    background: var(--card-bg);
+    color: var(--text-color) !important;
+    border: 1px solid var(--border-color);
+    padding: 10px 15px;
+    border-radius: 50px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    cursor: pointer;
+    font-size: 18px;
+    transition: all 0.3s;
+}
+
+.theme-btn:hover {
+    transform: scale(1.05) rotate(15deg);
+}
+
+.theme-menu {
+    display: none;
+    position: absolute;
+    top: 50px;
+    right: 0;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+    width: 150px;
+}
+
+.theme-menu.show {
+    display: block;
+    animation: popIn 0.2s ease-out;
+}
+
+.theme-option {
+    padding: 8px 12px;
+    margin: 4px 0;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-color) !important;
+    transition: background 0.2s;
+}
+
+.theme-option:hover {
+    background: rgba(var(--main-rgb), 0.1);
+}
+
+/* ===== CARDS & TEXT ===== */
 .card {
-  border: none;
+  border: 1px solid var(--border-color);
   border-radius: 12px;
+  background: var(--card-bg);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
+  transition: all 0.3s ease;
 }
 
-/* Main headings */
-h2, h3 {
-  color: var(--main);
+.card:hover {
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.08);
+  transform: translateY(-3px);
+}
+
+/* Heading colors specifically */
+h1, h2, h3, h4, h5, h6 {
+  color: var(--heading-color) !important;
   font-weight: 600;
 }
 
-/* Platform name in the navbar */
-.navbar-brand {
-  color: var(--accent) !important;
-  font-weight: 700;
+/* Input Fields text */
+.form-control, .form-select {
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  padding: 10px 15px;
+  background: var(--card-bg);
+  color: var(--text-color) !important;
 }
 
-/* Filled buttons (Login, Submit, Add ...) */
+.form-control::placeholder {
+  color: var(--text-muted) !important;
+}
+
+.form-control:focus, .form-select:focus {
+  border-color: var(--main);
+  box-shadow: 0 0 0 3px rgba(var(--main-rgb), 0.15);
+}
+
+/* Tables */
+.table-responsive {
+    border-radius: 8px;
+    background: var(--card-bg);
+}
+
+.table thead th {
+  background: var(--grad-1);
+  color: var(--heading-color) !important;
+  font-weight: 600;
+  border-bottom: 2px solid var(--border-color);
+}
+
+.table tbody td {
+  color: var(--text-color) !important;
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* ===== BUTTONS ===== */
 .btn-primary {
   --bs-btn-bg: var(--main);
   --bs-btn-border-color: var(--main);
   --bs-btn-hover-bg: var(--main-dark);
   --bs-btn-hover-border-color: var(--main-dark);
-  --bs-btn-active-bg: var(--main-darker);
-  --bs-btn-active-border-color: var(--main-darker);
   --bs-btn-focus-shadow-rgb: var(--main-rgb);
-  --bs-btn-disabled-bg: var(--main);
-  --bs-btn-disabled-border-color: var(--main);
+  border-radius: 8px;
+  font-weight: 500;
+  padding: 8px 20px;
+  color: white !important; /* Buttons ka text hamesha white rahega */
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Outlined buttons */
-.btn-outline-primary {
-  --bs-btn-color: var(--main);
-  --bs-btn-border-color: var(--main);
-  --bs-btn-hover-bg: var(--main);
-  --bs-btn-hover-border-color: var(--main);
-  --bs-btn-active-bg: var(--main-dark);
-  --bs-btn-active-border-color: var(--main-dark);
-  --bs-btn-focus-shadow-rgb: var(--main-rgb);
+.btn-primary:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 10px 20px rgba(var(--main-rgb), 0.3);
 }
 
-/* Input boxes: colored highlight when clicked */
-.form-control:focus,
-.form-select:focus {
-  border-color: var(--main);
-  box-shadow: 0 0 0 0.25rem rgba(var(--main-rgb), 0.25);
-}
-
-/* Navbar Shadow */
-.navbar {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    padding: 10px 20px;
-}
-
-/* Logout Button ko Round karna */
-#logoutBtn {
-    border-radius: 20px;
-    padding: 5px 15px;
-    font-weight: 500;
-    transition: all 0.3s ease;
-    color: var(--main);
-}
-
-#logoutBtn:hover {
-    background-color: #dc3545; /* Hover par laal rang */
-    color: white;
-    border-color: #dc3545;
-}
-
-/* ═══════════════════════════════════════════════════════════
-   CHAT WIDGET (Theme ke hisaab se update kiya gaya)
-   ═══════════════════════════════════════════════════════════ */
-
-/* Chat Button */
+/* ===== CHAT WIDGET ===== */
 .chat-fab {
     position: fixed;
-    bottom: 30px;
-    right: 30px;
-    width: 60px;
-    height: 60px;
+    bottom: 20px;
+    right: 20px;
+    width: 55px;
+    height: 55px;
     border-radius: 50%;
-    background-color: var(--main); /* Theme Color */
-    color: white;
-    font-size: 28px;
+    background: var(--main);
+    color: white !important;
+    font-size: 22px;
     border: none;
-    box-shadow: 0 4px 15px rgba(var(--main-rgb), 0.4);
+    box-shadow: 0 6px 20px rgba(var(--main-rgb), 0.4);
     cursor: pointer;
     z-index: 1050;
-    transition: transform 0.2s ease, background-color 0.2s;
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: all 0.3s ease;
 }
 
 .chat-fab:hover {
-    transform: scale(1.1);
-    background-color: var(--main-dark);
+    transform: scale(1.15) rotate(10deg);
 }
 
-/* Chat Popup Window */
 .chat-window {
     position: fixed;
-    bottom: 100px;
-    right: 30px;
-    width: 350px;
-    height: 450px;
-    background-color: #ffffff;
-    border-radius: 12px;
+    bottom: 85px;
+    right: 20px;
+    width: 320px !important;
+    height: 400px !important;
+    background-color: var(--card-bg);
+    border-radius: 16px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
     z-index: 1050;
     display: none;
     flex-direction: column;
-    border: 1px solid #dee2e6;
+    border: 1px solid var(--border-color);
     overflow: hidden;
 }
 
 .chat-window.show {
     display: flex;
+    animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Chat Header */
 .chat-header {
-    background-color: var(--main); /* Theme Color */
-    color: white;
-    padding: 15px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+    background: var(--main);
+    color: white !important;
+    padding: 12px 15px;
+    font-size: 14px;
 }
 
-/* Chat Messages Area */
 .chat-body {
     flex: 1;
-    padding: 15px;
+    padding: 12px;
     overflow-y: auto;
-    background-color: #f8f9fa;
+    background-color: var(--grad-1);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
 
-/* Individual Message Bubbles */
 .chat-message {
-    max-width: 80%;
+    max-width: 85%;
     padding: 8px 12px;
-    border-radius: 12px;
-    font-size: 14px;
+    border-radius: 10px;
+    font-size: 13px;
     line-height: 1.4;
 }
 
 .chat-message.my-msg {
     align-self: flex-end;
-    background-color: var(--main); /* Theme Color */
-    color: white;
+    background: var(--main);
+    color: white !important;
     border-bottom-right-radius: 2px;
 }
 
 .chat-message.other-msg {
     align-self: flex-start;
-    background-color: #e9ecef;
-    color: #212529;
+    background-color: var(--card-bg);
+    color: var(--text-color) !important;
+    border: 1px solid var(--border-color);
     border-bottom-left-radius: 2px;
 }
 
 .chat-sender {
-    font-size: 11px;
-    opacity: 0.8;
+    font-size: 10px;
+    font-weight: 600;
     margin-bottom: 3px;
     display: block;
+    color: var(--text-muted) !important;
 }
 
-/* Chat Input Area */
 .chat-footer {
     padding: 10px;
-    border-top: 1px solid #dee2e6;
-    background-color: white;
+    border-top: 1px solid var(--border-color);
+    background-color: var(--card-bg);
     display: flex;
-    gap: 10px;
+    gap: 8px;
 }
 
-/* ═══════════════════════════════════════════════════════════
-   MOBILE TABLE FIX (Tables ko screen ke andar rakhne ke liye)
-   ═══════════════════════════════════════════════════════════ */
-.table-responsive {
-    display: block;
-    width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-}
-
-.table {
-    white-space: nowrap;
-    width: 100%;
-    margin-bottom: 0;
-}
-
-/* Mobile par font thoda chhota karne ke liye */
+/* ===== MOBILE ===== */
 @media (max-width: 576px) {
-    .table th, .table td {
-        font-size: 12px;
-        padding: 8px 4px;
-    }
-    
-    .btn-sm {
-        padding: 2px 6px;
-        font-size: 11px;
-    }
+    .table th, .table td { font-size: 12px; padding: 8px; }
+    .chat-window { width: calc(100% - 20px) !important; right: 10px; height: 60vh !important; }
 }

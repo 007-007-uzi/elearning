@@ -225,7 +225,38 @@
     </div>
     
   </div>
- 
+ <!-- Theme Switcher Button -->
+<div class="theme-switch-container">
+    <button class="theme-btn" onclick="toggleThemeMenu()">🎨</button>
+    <div class="theme-menu" id="themeMenu">
+        <div class="theme-option" onclick="setTheme('theme-ocean')">Ocean Blue</div>
+        <div class="theme-option" onclick="setTheme('theme-dark')">Midnight Dark</div>
+        <div class="theme-option" onclick="setTheme('theme-sunset')">Sunset Glow</div>
+        <div class="theme-option" onclick="setTheme('theme-forest')">Forest Green</div>
+        <div class="theme-option" onclick="setTheme('theme-royal')">Royal Purple</div>
+        <div class="theme-option" onclick="setTheme('theme-rose')">Rose Gold</div>
+    </div>
+</div>
+
+<script>
+    // Page load hone par purani theme check karo
+    document.addEventListener("DOMContentLoaded", () => {
+        const savedTheme = localStorage.getItem("site-theme");
+        if (savedTheme) {
+            document.body.className = savedTheme;
+        }
+    });
+
+    function toggleThemeMenu() {
+        document.getElementById("themeMenu").classList.toggle("show");
+    }
+
+    function setTheme(themeName) {
+        document.body.className = themeName;
+        localStorage.setItem("site-theme", themeName); // Theme save karo
+        document.getElementById("themeMenu").classList.remove("show");
+    }
+</script>
  <script type="module" src="teacher.js"></script>
    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>

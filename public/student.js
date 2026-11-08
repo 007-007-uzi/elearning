@@ -1,8 +1,9 @@
 import { auth, db, uploadToCloudinary } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import { 
-    doc, getDoc, collection, getDocs, query, where, addDoc, serverTimestamp, onSnapshot, orderBy 
+    doc, getDoc, collection, getDocs, addDoc, serverTimestamp, onSnapshot, orderBy 
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
 // DOM Elements
 const studentName = document.getElementById("studentName");
 const welcomeText = document.getElementById("welcomeText");
@@ -29,11 +30,12 @@ onAuthStateChanged(auth, async (user) => {
         const name = currentUserData.displayName || "Student";
         
         studentName.textContent = name;
-        welcomeText.textContent = `Welcome, ${name}!`; // Semester/Dept hata diya
+        welcomeText.textContent = `Welcome, ${name}!`;
         
         loadCourses();
         loadAssignments();
-         loadChat();
+        loadGlobalChat(); 
+        updateAnalytics();
     } else {
         alert("Access Denied.");
         window.location.href = "index.html";
@@ -46,10 +48,9 @@ logoutBtn.addEventListener("click", (e) => {
     signOut(auth).then(() => window.location.href = "index.html");
 });
 
-// 2. Load ALL Courses/Subjects (Bina kisi filter ke)
+// 2. Load Courses
 async function loadCourses() {
     try {
-        // Saare subjects uthao, bina kisi condition ke
         const querySnapshot = await getDocs(collection(db, "subjects"));
         courseList.innerHTML = ""; 
 
@@ -65,7 +66,7 @@ async function loadCourses() {
                     <div class="card h-100 shadow-sm">
                         <div class="card-body">
                             <h6 class="card-title">${s.title}</h6>
-                            <p class="card-text text-muted mb-1"><small>Code: ${s.code}</small></p>
+                            <p class="card-text text-muted mb-1"><small>Code: ${s.code || 'N/A'}</small></p>
                             <p class="card-text text-muted"><small>Teacher: ${s.teacherName || "TBA"}</small></p>
                         </div>
                     </div>
@@ -73,7 +74,6 @@ async function loadCourses() {
             `;
         });
     } catch (error) {
-        console.error(error);
         courseList.innerHTML = "<p class='text-danger'>Error loading courses.</p>";
     }
 }
@@ -92,7 +92,6 @@ async function loadAssignments() {
 
         querySnapshot.forEach((docSnap) => {
             const a = docSnap.data();
-
             assignmentList.innerHTML += `
                 <li class="list-group-item d-flex justify-content-between align-items-center">
                     <div>
@@ -101,7 +100,6 @@ async function loadAssignments() {
                     </div>
                 </li>
             `;
-            
             assignmentSelect.innerHTML += `<option value="${docSnap.id}">${a.title}</option>`;
         });
     } catch (error) {
@@ -125,7 +123,6 @@ submissionForm.addEventListener("submit", async (e) => {
 
     try {
         const fileData = await uploadToCloudinary(file, "submissions");
-
         await addDoc(collection(db, "submissions"), {
             assignmentId: assignmentId,
             studentId: auth.currentUser.uid,
@@ -144,36 +141,40 @@ submissionForm.addEventListener("submit", async (e) => {
         submitBtn.textContent = "Submit";
     }
 });
-// ═══════════════════════════════════════════════════════════
-// CHAT SYSTEM LOGIC
-// ═══════════════════════════════════════════════════════════
-const chatToggleBtn = document.getElementById("chatToggleBtn");
-const chatPopup = document.getElementById("chatPopup");
-const closeChatBtn = document.getElementById("closeChatBtn");
-const chatBox = document.getElementById("chatBox");
-const chatInput = document.getElementById("chatInput");
-const sendChatBtn = document.getElementById("sendChatBtn");
 
-// Toggle Open/Close
-chatToggleBtn.addEventListener("click", () => {
-    chatPopup.classList.toggle("show");
+// ═══════════════════════════════════════════════════════════
+// 5. BUTTONS TOGGLE LOGIC (Global vs AI)
+// ═══════════════════════════════════════════════════════════
+const globalChatBtn = document.getElementById("globalChatBtn");
+const globalChatPopup = document.getElementById("globalChatPopup");
+const aiChatBtn = document.getElementById("aiChatBtn");
+const aiChatPopup = document.getElementById("aiChatPopup");
+
+globalChatBtn.addEventListener("click", () => {
+    globalChatPopup.classList.toggle("show");
+    aiChatPopup.classList.remove("show"); // Doosra band karo
 });
 
-// Close
-closeChatBtn.addEventListener("click", () => {
-    chatPopup.classList.remove("show");
+aiChatBtn.addEventListener("click", () => {
+    aiChatPopup.classList.toggle("show");
+    globalChatPopup.classList.remove("show"); // Doosra band karo
 });
 
-// Listen for messages
-function loadChat() {
-    // orderBy("timestamp", "asc") zaroori hai taake purane message pehle aur naye baad mein aayen
+// ═══════════════════════════════════════════════════════════
+// 6. GLOBAL CHAT LOGIC (Firebase)
+// ═══════════════════════════════════════════════════════════
+const globalChatBox = document.getElementById("globalChatBox");
+const globalChatInput = document.getElementById("globalChatInput");
+const sendGlobalChatBtn = document.getElementById("sendGlobalChatBtn");
+
+function loadGlobalChat() {
     const q = query(collection(db, "chats"), orderBy("timestamp", "asc"));
     
     onSnapshot(q, (snapshot) => {
-        chatBox.innerHTML = ""; // Clear old messages
+        globalChatBox.innerHTML = ""; 
         
         if (snapshot.empty) {
-            chatBox.innerHTML = '<div class="text-center text-muted mt-5 small">No messages yet. Say hello!</div>';
+            globalChatBox.innerHTML = '<div class="text-center text-muted mt-5 small">No messages yet. Say hello!</div>';
             return;
         }
 
@@ -182,24 +183,22 @@ function loadChat() {
             const isMe = msg.senderId === auth.currentUser.uid;
             const msgClass = isMe ? "my-msg" : "other-msg";
             
-            chatBox.innerHTML += `
-                <div class="chat-message ${msgClass}">
+            globalChatBox.innerHTML += `
+                <div class="chat-message ${msgClass}" style="${isMe ? 'background: #0d6efd;' : ''}">
                     <span class="chat-sender"><strong>${msg.senderName}</strong> (${msg.senderRole})</span>
                     <div>${msg.message}</div>
                 </div>
             `;
         });
-        // Auto scroll to bottom
-        chatBox.scrollTop = chatBox.scrollHeight;
+        globalChatBox.scrollTop = globalChatBox.scrollHeight;
     });
 }
 
-// Send Message
-sendChatBtn.addEventListener("click", async () => {
-    const text = chatInput.value.trim();
+sendGlobalChatBtn.addEventListener("click", async () => {
+    const text = globalChatInput.value.trim();
     if (!text) return;
     
-    chatInput.value = ""; // Clear input
+    globalChatInput.value = ""; 
     
     try {
         await addDoc(collection(db, "chats"), {
@@ -214,69 +213,28 @@ sendChatBtn.addEventListener("click", async () => {
     }
 });
 
-// Enter key dabane par send
-chatInput.addEventListener("keypress", (e) => {
+globalChatInput.addEventListener("keypress", (e) => {
     if (e.key === "Enter") {
         e.preventDefault();
-        sendChatBtn.click();
+        sendGlobalChatBtn.click();
     }
 });
-
-// GOOGLE SEARCH INTEGRATION (Internet Search)
-
-const GOOGLE_API_KEY = "AIzaSyC6g4fvjyf5XejBDJcnKNxHf-7eOGw5VKA"; 
-const SEARCH_ENGINE_ID = "f175f99d8403b4a8f"; 
-
-const searchBtn = document.getElementById("searchBtn");
-const searchInput = document.getElementById("searchInput");
-const searchResults = document.getElementById("searchResults");
-
-// Agar search button page par mojood hai (Student Dashboard)
-if (searchBtn) {
-    // Click karne par search chale
-    searchBtn.addEventListener("click", performSearch);
-    
-    // Enter dabane par search chale
-    searchInput.addEventListener("keypress", (e) => {
-        if (e.key === "Enter") performSearch();
-    });
-}
-
-async function performSearch() {
-    const queryText = searchInput.value.trim();
-    if (!queryText) return;
-
-    searchResults.innerHTML = '<p class="text-center text-primary">Searching the web...</p>';
-
+// ═══════════════════════════════════════════════════════════
+// UPDATE ANALYTICS CARDS
+// ═══════════════════════════════════════════════════════════
+async function updateAnalytics() {
     try {
-        const url = `https://www.googleapis.com/customsearch/v1?key=${GOOGLE_API_KEY}&cx=${SEARCH_ENGINE_ID}&q=${encodeURIComponent(queryText)}`;
+        // Total Courses ka data laao
+        const subjectsSnap = await getDocs(collection(db, "subjects"));
+        const totalCoursesElement = document.getElementById("totalCoursesCount");
+        if (totalCoursesElement) totalCoursesElement.textContent = subjectsSnap.size;
+
+        // Total Assignments ka data laao
+        const assignmentsSnap = await getDocs(collection(db, "assignments"));
+        const totalAssignmentsElement = document.getElementById("totalAssignmentsCount");
+        if (totalAssignmentsElement) totalAssignmentsElement.textContent = assignmentsSnap.size;
         
-        const response = await fetch(url);
-        const data = await response.json();
-
-        // AGAR ERROR AAYE TOH YAHAN DIKHEGA
-        if (data.error) {
-            searchResults.innerHTML = `<p class="text-center text-danger">Google API Error: ${data.error.message}</p>`;
-            return;
-        }
-
-        if (data.items && data.items.length > 0) {
-            searchResults.innerHTML = "";
-            data.items.forEach(item => {
-                searchResults.innerHTML += `
-                    <div class="card mb-3 shadow-sm">
-                        <div class="card-body">
-                            <a href="${item.link}" target="_blank" class="text-decoration-none fs-5 fw-bold text-primary">${item.title}</a>
-                            <p class="text-success small mb-1">${item.displayLink}</p>
-                            <p class="mb-0 text-dark">${item.snippet}</p>
-                        </div>
-                    </div>
-                `;
-            });
-        } else {
-            searchResults.innerHTML = '<p class="text-center text-muted">No results found. Try different keywords.</p>';
-        }
     } catch (error) {
-        searchResults.innerHTML = `<p class="text-center text-danger">Network Error: ${error.message}</p>`;
+        console.log("Analytics load error:", error);
     }
 }
