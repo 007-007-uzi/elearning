@@ -1,4 +1,5 @@
-import { auth, db, firebaseConfig } from "./firebase-config.js";import { onAuthStateChanged, signOut, getAuth, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+import { auth, db } from "./firebase-config.js";
+import { onAuthStateChanged, signOut, getAuth, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import { collection, getDocs, doc, setDoc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
 
@@ -13,7 +14,7 @@ const addUserForm = document.getElementById("addUserForm");
 // 1. Check Auth & Role
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
-        window.location.href = "index.html"; // Not logged in
+        window.location.href = "index.html"; 
         return;
     }
 
@@ -32,7 +33,8 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 // Logout
-logoutBtn.addEventListener("click", () => {
+logoutBtn.addEventListener("click", (e) => {
+    e.preventDefault();
     signOut(auth).then(() => {
         window.location.href = "index.html";
     });
@@ -45,7 +47,7 @@ async function loadUsers() {
         userTableBody.innerHTML = ""; 
 
         if (querySnapshot.empty) {
-            userTableBody.innerHTML = "<tr><td colspan='4'>No users found.</td></tr>";
+            userTableBody.innerHTML = "<tr><td colspan='4' class='text-center'>No users found.</td></tr>";
             return;
         }
 
@@ -66,18 +68,18 @@ async function loadUsers() {
             `;
         });
     } catch (error) {
-        userTableBody.innerHTML = "<tr><td colspan='4'>Error loading users.</td></tr>";
+        userTableBody.innerHTML = `<tr><td colspan='4' class='text-danger fw-bold'>Error: ${error.message}</td></tr>`;
     }
 }
 
 // 3. Load Courses Table
 async function loadCourses() {
     try {
-        const querySnapshot = await getDocs(collection(db, "subjects")); // Aapke DB mein subjects hain
+        const querySnapshot = await getDocs(collection(db, "subjects")); 
         allCoursesTableBody.innerHTML = ""; 
 
         if (querySnapshot.empty) {
-            allCoursesTableBody.innerHTML = "<tr><td colspan='4'>No subjects found.</td></tr>";
+            allCoursesTableBody.innerHTML = "<tr><td colspan='4' class='text-center'>No subjects found.</td></tr>";
             return;
         }
 
@@ -87,7 +89,7 @@ async function loadCourses() {
                 <tr>
                     <td>${s.title || "N/A"}</td>
                     <td>${s.teacherName || "Unassigned"}</td>
-                    <td>0</td> <!-- Students count baad mein add karenge -->
+                    <td>0</td> 
                     <td>
                         <button class="btn btn-sm btn-outline-danger" onclick="deleteCourse('${docSnap.id}')">Delete</button>
                     </td>
@@ -95,7 +97,7 @@ async function loadCourses() {
             `;
         });
     } catch (error) {
-        allCoursesTableBody.innerHTML = "<tr><td colspan='4'>Error loading courses.</td></tr>";
+        allCoursesTableBody.innerHTML = `<tr><td colspan='4' class='text-danger fw-bold'>Error: ${error.message}</td></tr>`;
     }
 }
 
@@ -112,16 +114,21 @@ addUserForm.addEventListener("submit", async (e) => {
     const role = document.getElementById("newUserRole").value;
 
     try {
-    
+        const firebaseConfig = {
+            apiKey: "AIzaSyCSXeCmCG-muzxyNUCHTrU2k2vEB3qnjc8",
+            authDomain: "e-learning-platform-dde92.firebaseapp.com",
+            projectId: "e-learning-platform-dde92",
+            storageBucket: "e-learning-platform-dde92.firebasestorage.app",
+            messagingSenderId: "664030736751",
+            appId: "1:664030736751:web:a728ab4b3863fee990389a"
+        };
         
         const secondaryApp = initializeApp(firebaseConfig, "Secondary");
         const secondaryAuth = getAuth(secondaryApp);
 
-        // Naya user banao
         const userCredential = await createUserWithEmailAndPassword(secondaryAuth, email, password);
         const newUser = userCredential.user;
 
-        // Firestore mein save karo
         await setDoc(doc(db, "users", newUser.uid), {
             displayName: name,
             email: email,
@@ -129,7 +136,6 @@ addUserForm.addEventListener("submit", async (e) => {
             createdAt: new Date()
         });
 
-        // Secondary app se logout kar do
         await signOut(secondaryAuth);
 
         alert("User added successfully!");
@@ -147,14 +153,24 @@ addUserForm.addEventListener("submit", async (e) => {
 // 5. Delete Functions
 window.deleteUser = async (uid) => {
     if(confirm("Are you sure you want to delete this user?")) {
-        await deleteDoc(doc(db, "users", uid));
-        loadUsers();
+        try {
+            await deleteDoc(doc(db, "users", uid));
+            // Data delete hone ke baad table ko refresh karo
+            loadUsers(); 
+        } catch (error) {
+            alert("Failed to delete user: " + error.message);
+        }
     }
 };
 
 window.deleteCourse = async (id) => {
     if(confirm("Are you sure you want to delete this course/subject?")) {
-        await deleteDoc(doc(db, "subjects", id));
-        loadCourses();
+        try {
+            await deleteDoc(doc(db, "subjects", id));
+            // Data delete hone ke baad table ko refresh karo
+            loadCourses();
+        } catch (error) {
+            alert("Failed to delete course: " + error.message);
+        }
     }
 };

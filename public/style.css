@@ -26,7 +26,7 @@ body {
 }
 
 /* Main headings */
-h2 {
+h2, h3 {
   color: var(--main);
   font-weight: 600;
 }
@@ -34,6 +34,7 @@ h2 {
 /* Platform name in the navbar */
 .navbar-brand {
   color: var(--accent) !important;
+  font-weight: 700;
 }
 
 /* Filled buttons (Login, Submit, Add ...) */
@@ -49,7 +50,7 @@ h2 {
   --bs-btn-disabled-border-color: var(--main);
 }
 
-/* Outlined buttons (the Start button in Quizzes) */
+/* Outlined buttons */
 .btn-outline-primary {
   --bs-btn-color: var(--main);
   --bs-btn-border-color: var(--main);
@@ -67,8 +68,32 @@ h2 {
   box-shadow: 0 0 0 0.25rem rgba(var(--main-rgb), 0.25);
 }
 
+/* Navbar Shadow */
+.navbar {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    padding: 10px 20px;
+}
 
-/* Chat Button (Bottom Right) */
+/* Logout Button ko Round karna */
+#logoutBtn {
+    border-radius: 20px;
+    padding: 5px 15px;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    color: var(--main);
+}
+
+#logoutBtn:hover {
+    background-color: #dc3545; /* Hover par laal rang */
+    color: white;
+    border-color: #dc3545;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CHAT WIDGET (Theme ke hisaab se update kiya gaya)
+   ═══════════════════════════════════════════════════════════ */
+
+/* Chat Button */
 .chat-fab {
     position: fixed;
     bottom: 30px;
@@ -76,11 +101,11 @@ h2 {
     width: 60px;
     height: 60px;
     border-radius: 50%;
-    background-color: #516b7c; /* Bootstrap primary color */
+    background-color: var(--main); /* Theme Color */
     color: white;
     font-size: 28px;
     border: none;
-    box-shadow: 0 4px 15px rgba(13, 110, 253, 0.4);
+    box-shadow: 0 4px 15px rgba(var(--main-rgb), 0.4);
     cursor: pointer;
     z-index: 1050;
     transition: transform 0.2s ease, background-color 0.2s;
@@ -91,7 +116,7 @@ h2 {
 
 .chat-fab:hover {
     transform: scale(1.1);
-    background-color: #90add8;
+    background-color: var(--main-dark);
 }
 
 /* Chat Popup Window */
@@ -105,7 +130,7 @@ h2 {
     border-radius: 12px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
     z-index: 1050;
-    display: none; /* Shuru mein hidden */
+    display: none;
     flex-direction: column;
     border: 1px solid #dee2e6;
     overflow: hidden;
@@ -117,7 +142,7 @@ h2 {
 
 /* Chat Header */
 .chat-header {
-    background-color: #0d6efd;
+    background-color: var(--main); /* Theme Color */
     color: white;
     padding: 15px;
     display: flex;
@@ -147,7 +172,7 @@ h2 {
 
 .chat-message.my-msg {
     align-self: flex-end;
-    background-color: #0d6efd;
+    background-color: var(--main); /* Theme Color */
     color: white;
     border-bottom-right-radius: 2px;
 }
@@ -174,74 +199,32 @@ h2 {
     display: flex;
     gap: 10px;
 }
-/* 
-   NAVBAR & BUTTON STYLING (Custom)
-    */
 
-.navbar {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    padding: 10px 20px;
+/* ═══════════════════════════════════════════════════════════
+   MOBILE TABLE FIX (Tables ko screen ke andar rakhne ke liye)
+   ═══════════════════════════════════════════════════════════ */
+.table-responsive {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
-/* Logout Button ko Round karna */
-#logoutBtn {
-    border-radius: 20px;
-    padding: 5px 15px;
-    font-weight: 500;
-    transition: all 0.3s ease;
+.table {
+    white-space: nowrap;
+    width: 100%;
+    margin-bottom: 0;
 }
 
-#logoutBtn:hover {
-    background-color: #dc3545; /* Hover par laal rang */
-    color: white;
-    border-color: #dc3545;
-}
-
-/* Search Button ko Round karna (Navbar wala) */
-.btn-search-nav {
-    border-radius: 20px;
-    padding: 5px 15px;
-    font-weight: 500;
-    background-color: rgba(255, 255, 255, 0.2); /* Transparent look */
-    color: white;
-    border: 1px solid rgba(255, 255, 255, 0.5);
-    transition: all 0.3s ease;
-}
-
-.btn-search-nav:hover {
-    background-color: white;
-    color: #0d6efd;
-}
-
-/* Search Modal ke andar wala Input Field */
-#searchInput {
-    border-radius: 30px 0 0 30px; /* Left side round */
-    border: 1px solid #ced4da;
-    padding: 10px 20px;
-    font-size: 15px;
-}
-
-#searchInput:focus {
-    box-shadow: none;
-    border-color: #0d6efd;
-}
-
-/* Search Button (Modal ke andar) */
-#searchBtn {
-    border-radius: 0 30px 30px 0; /* Right side round */
-    padding: 10px 25px;
-    font-weight: 600;
-}
-
-/* Search Results Cards ko thoda smooth karna */
-#searchResults .card {
-    border: none;
-    border-left: 5px solid #0d6efd; /* Left border highlight */
-    border-radius: 8px;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-#searchResults .card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 8px 15px rgba(0, 0, 0, 0.1) !important;
+/* Mobile par font thoda chhota karne ke liye */
+@media (max-width: 576px) {
+    .table th, .table td {
+        font-size: 12px;
+        padding: 8px 4px;
+    }
+    
+    .btn-sm {
+        padding: 2px 6px;
+        font-size: 11px;
+    }
 }

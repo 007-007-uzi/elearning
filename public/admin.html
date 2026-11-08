@@ -24,58 +24,52 @@
   <div class="container my-4">
     <h3 id="welcomeText">Welcome, Admin</h3>
 
-    <!-- Manage Users: list of all users with their roles -->
+    <!-- 1. Manage Users -->
     <div class="card shadow-sm mt-4">
       <div class="card-body">
         <h5 class="card-title">Manage Users</h5>
 
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Role</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <!-- The row below is a sample; real data will replace it later -->
-          <tbody id="userTableBody">
-            <tr>
-              <td>Sample User</td>
-              <td>sample@gmail.com</td>
-              <td>Student</td>
-              <td>
-                <button class="btn btn-sm btn-outline-danger">Delete</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- Table ko mobile friendly banane ke liye -->
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="userTableBody">
+              <tr><td colspan="4">Loading users...</td></tr>
+            </tbody>
+          </table>
+        </div>
 
       </div>
     </div>
-    <!-- Add User: form for creating a new user account -->
+
+    <!-- 2. Add User -->
     <div class="card shadow-sm mt-4">
       <div class="card-body">
         <h5 class="card-title">Add User</h5>
 
         <form id="addUserForm">
-
           <div class="mb-3">
             <label for="newUserName" class="form-label">Full Name</label>
-            <input type="text" class="form-control" id="newUserName">
+            <input type="text" class="form-control" id="newUserName" required>
           </div>
 
           <div class="mb-3">
             <label for="newUserEmail" class="form-label">Email</label>
-            <input type="email" class="form-control" id="newUserEmail">
+            <input type="email" class="form-control" id="newUserEmail" required>
           </div>
 
           <div class="mb-3">
             <label for="newUserPassword" class="form-label">Password</label>
-            <input type="password" class="form-control" id="newUserPassword">
+            <input type="password" class="form-control" id="newUserPassword" required minlength="6">
           </div>
 
-          <!-- Role of the new user -->
           <div class="mb-3">
             <label for="newUserRole" class="form-label">Role</label>
             <select class="form-select" id="newUserRole">
@@ -90,37 +84,37 @@
 
       </div>
     </div>
-        <!-- All Courses: every course on the platform -->
+
+    <!-- 3. All Courses -->
     <div class="card shadow-sm mt-4">
       <div class="card-body">
         <h5 class="card-title">All Courses</h5>
 
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Teacher</th>
-              <th>Students</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <!-- The row below is a sample; real data will replace it later -->
-          <tbody id="allCoursesTableBody">
-            <tr>
-              <td>Sample Course</td>
-              <td>Sample Teacher</td>
-              <td>0</td>
-              <td>
-                <button class="btn btn-sm btn-outline-danger">Delete</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- Table ko mobile friendly banane ke liye -->
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Teacher</th>
+                <th>Students</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="allCoursesTableBody">
+              <tr><td colspan="4">Loading courses...</td></tr>
+            </tbody>
+          </table>
+        </div>
 
       </div>
     </div>
-  </div>
+    
+  </div> <!-- Container Close -->
+
   <!-- Backend Connection Script -->
   <script type="module" src="admin.js"></script>
+  <!-- Bootstrap JS (Dropdowns aur Popups ke liye zaroori hai) -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
