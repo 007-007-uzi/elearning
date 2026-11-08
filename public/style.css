@@ -1,5 +1,5 @@
 /* ==========================================================
-   🎨 THEME SELECTION & VARIABLES (Fixed Text Colors)
+   🎨 THEME SELECTION & VARIABLES
    ========================================================== */
 :root {
   /* Default: Ocean Blue */
@@ -8,7 +8,7 @@
   --main-darker: #1E40AF;   
   --main-rgb: 37, 99, 235;  
   --accent: #F59E0B;        
-  --text-color: #0F172A;    /* Gehra Neela/Kaala text */
+  --text-color: #0F172A;    
   --heading-color: #1E293B;
   --card-bg: #FFFFFF;
   --border-color: #E2E8F0;
@@ -23,11 +23,11 @@ body.theme-dark {
   --main-darker: #6D28D9;   
   --main-rgb: 139, 92, 246; 
   --accent: #10B981;        
-  --text-color: #F1F5F9;    /* Safaid text */
-  --heading-color: #FFFFFF; /* Bilkul safaid headings */
+  --text-color: #F1F5F9;    
+  --heading-color: #FFFFFF; 
   --card-bg: #1E293B;
   --border-color: #334155;
-  --text-muted: #CBD5E1;    /* Halka grey text */
+  --text-muted: #CBD5E1;    
   --grad-1: #0F172A;
   --grad-2: #1E1B4B;
 }
@@ -38,7 +38,7 @@ body.theme-sunset {
   --main-darker: #9A3412;   
   --main-rgb: 234, 88, 12;  
   --accent: #FCD34D;        
-  --text-color: #431407;    /* Gehra Bhura/Laal text */
+  --text-color: #431407;    
   --heading-color: #7C2D12;
   --card-bg: #FFFFFF;
   --border-color: #FED7AA;
@@ -53,7 +53,7 @@ body.theme-forest {
   --main-darker: #065F46;   
   --main-rgb: 5, 150, 105;  
   --accent: #FBBF24;        
-  --text-color: #064E3B;    /* Gehra Hara text */
+  --text-color: #064E3B;    
   --heading-color: #065F46;
   --card-bg: #FFFFFF;
   --border-color: #D1FAE5;
@@ -68,7 +68,7 @@ body.theme-royal {
   --main-darker: #3730A3;   
   --main-rgb: 79, 70, 229;  
   --accent: #EC4899;        
-  --text-color: #1E1B4B;    /* Gehra Neela text */
+  --text-color: #1E1B4B;    
   --heading-color: #312E81;
   --card-bg: #FFFFFF;
   --border-color: #C7D2FE;
@@ -83,7 +83,7 @@ body.theme-rose {
   --main-darker: #9F1239;   
   --main-rgb: 225, 29, 72;  
   --accent: #F43F5E;        
-  --text-color: #4C0519;    /* Gehra Laal text */
+  --text-color: #4C0519;    
   --heading-color: #881337;
   --card-bg: #FFFFFF;
   --border-color: #FECDD3;
@@ -93,7 +93,7 @@ body.theme-rose {
 }
 
 /* ==========================================================
-   GLOBAL STYLES & GRADIENT
+   GLOBAL STYLES & ANIMATED GRADIENT
    ========================================================== */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
@@ -109,18 +109,47 @@ body {
   animation: gradientMove 15s ease infinite;
 }
 
-/* Force text colors to apply everywhere */
-p, span, div, td, th, label, small {
-  color: var(--text-color) !important;
-}
-
 @keyframes gradientMove {
   0% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }
   100% { background-position: 0% 50%; }
 }
 
-/* ===== ANIMATIONS ===== */
+/* ==========================================================
+   FIX: FORCE TEXT COLORS FOR ALL THEMES (Important)
+   ========================================================== */
+p, span, div, td, th, label, small, h1, h2, h3, h4, h5, h6 {
+  color: var(--text-color) !important;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  color: var(--heading-color) !important;
+}
+
+.table tbody td, .table tbody th, .table tbody tr td, .card-body, .card-body p, .card-body small {
+  color: var(--text-color) !important;
+}
+
+.table thead th {
+  color: var(--heading-color) !important;
+}
+
+input, select, textarea, .form-control, .form-select {
+  color: var(--text-color) !important;
+  background-color: var(--card-bg) !important;
+}
+
+input::placeholder, .form-control::placeholder {
+  color: var(--text-muted) !important;
+}
+
+.text-muted {
+  color: var(--text-muted) !important;
+}
+
+/* ==========================================================
+   ANIMATIONS
+   ========================================================== */
 @keyframes slideUp {
   from { opacity: 0; transform: translateY(30px); }
   to { opacity: 1; transform: translateY(0); }
@@ -135,7 +164,9 @@ p, span, div, td, th, label, small {
   animation: slideUp 0.6s ease-out forwards;
 }
 
-/* ===== NAVBAR ===== */
+/* ==========================================================
+   NAVBAR
+   ========================================================== */
 .navbar {
     background-color: var(--card-bg) !important;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
@@ -150,7 +181,24 @@ p, span, div, td, th, label, small {
   font-size: 1.4rem;
 }
 
-/* ===== THEME SWITCHER ===== */
+/* Logout Button */
+#logoutBtn {
+    border-radius: 8px;
+    padding: 6px 20px;
+    font-weight: 600;
+    transition: all 0.3s ease;
+    background: transparent;
+    color: #ef4444 !important;
+    border: 1px solid #ef4444;
+}
+#logoutBtn:hover {
+    background-color: #ef4444;
+    color: white !important;
+}
+
+/* ==========================================================
+   THEME SWITCHER BUTTON
+   ========================================================== */
 .theme-switch-container {
     position: fixed;
     top: 80px;
@@ -206,7 +254,9 @@ p, span, div, td, th, label, small {
     background: rgba(var(--main-rgb), 0.1);
 }
 
-/* ===== CARDS & TEXT ===== */
+/* ==========================================================
+   MODERN CARDS
+   ========================================================== */
 .card {
   border: 1px solid var(--border-color);
   border-radius: 12px;
@@ -220,13 +270,40 @@ p, span, div, td, th, label, small {
   transform: translateY(-3px);
 }
 
-/* Heading colors specifically */
-h1, h2, h3, h4, h5, h6 {
-  color: var(--heading-color) !important;
-  font-weight: 600;
+/* ==========================================================
+   BUTTONS
+   ========================================================== */
+.btn-primary {
+  --bs-btn-bg: var(--main);
+  --bs-btn-border-color: var(--main);
+  --bs-btn-hover-bg: var(--main-dark);
+  --bs-btn-hover-border-color: var(--main-dark);
+  --bs-btn-focus-shadow-rgb: var(--main-rgb);
+  border-radius: 8px;
+  font-weight: 500;
+  padding: 8px 20px;
+  color: white !important; 
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Input Fields text */
+.btn-primary:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 10px 20px rgba(var(--main-rgb), 0.3);
+}
+
+/* Delete Button Fix */
+.btn-outline-danger {
+    color: #ef4444 !important;
+    border-color: #ef4444 !important;
+}
+.btn-outline-danger:hover {
+    background-color: #ef4444 !important;
+    color: white !important;
+}
+
+/* ==========================================================
+   INPUTS & TABLES
+   ========================================================== */
 .form-control, .form-select {
   border-radius: 8px;
   border: 1px solid var(--border-color);
@@ -235,16 +312,11 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--text-color) !important;
 }
 
-.form-control::placeholder {
-  color: var(--text-muted) !important;
-}
-
 .form-control:focus, .form-select:focus {
   border-color: var(--main);
   box-shadow: 0 0 0 3px rgba(var(--main-rgb), 0.15);
 }
 
-/* Tables */
 .table-responsive {
     border-radius: 8px;
     background: var(--card-bg);
@@ -262,26 +334,9 @@ h1, h2, h3, h4, h5, h6 {
   border-bottom: 1px solid var(--border-color);
 }
 
-/* ===== BUTTONS ===== */
-.btn-primary {
-  --bs-btn-bg: var(--main);
-  --bs-btn-border-color: var(--main);
-  --bs-btn-hover-bg: var(--main-dark);
-  --bs-btn-hover-border-color: var(--main-dark);
-  --bs-btn-focus-shadow-rgb: var(--main-rgb);
-  border-radius: 8px;
-  font-weight: 500;
-  padding: 8px 20px;
-  color: white !important; /* Buttons ka text hamesha white rahega */
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.btn-primary:hover {
-  transform: translateY(-3px) scale(1.02);
-  box-shadow: 0 10px 20px rgba(var(--main-rgb), 0.3);
-}
-
-/* ===== CHAT WIDGET ===== */
+/* ==========================================================
+   CHAT WIDGET
+   ========================================================== */
 .chat-fab {
     position: fixed;
     bottom: 20px;
@@ -383,8 +438,145 @@ h1, h2, h3, h4, h5, h6 {
     gap: 8px;
 }
 
-/* ===== MOBILE ===== */
+/* ==========================================================
+   MOBILE RESPONSIVE
+   ========================================================== */
 @media (max-width: 576px) {
     .table th, .table td { font-size: 12px; padding: 8px; }
     .chat-window { width: calc(100% - 20px) !important; right: 10px; height: 60vh !important; }
+}
+/* ==========================================================
+   🚨 ULTIMATE TEXT COLOR FIX (Yeh sab kuch theek kar dega)
+   ========================================================== */
+
+/* Har theme ke hisaab se text color force karein */
+body, body p, body span, body div, body td, body th, body label, body small, body li, body a {
+    color: var(--text-color) !important;
+}
+
+/* Headings ka color force karein */
+body h1, body h2, body h3, body h4, body h5, body h6 {
+    color: var(--heading-color) !important;
+}
+
+/* Tables ka text force karein */
+.table, .table td, .table th, .table tbody tr td {
+    color: var(--text-color) !important;
+}
+
+/* Card ke andar ka text (Manage Users waghera) */
+.card-body, .card-title, .card-text {
+    color: var(--text-color) !important;
+}
+
+/* Form ke andar type karne wala text */
+.form-control, .form-select, input, select, textarea {
+    color: var(--text-color) !important;
+    background-color: var(--card-bg) !important;
+}
+
+/* Jo text halka hota hai (placeholder) */
+::placeholder {
+    color: var(--text-muted) !important;
+    opacity: 1 !important;
+}
+
+/* Dark theme ke liye alag se ek check */
+body.theme-dark .table td, 
+body.theme-dark .table th,
+body.theme-dark .card-title,
+body.theme-dark p {
+    color: #F1F5F9 !important; /* Bilkul safaid text */
+}
+
+/* Light themes ke liye */
+body.theme-ocean .table td, 
+body.theme-ocean p,
+body.theme-sunset .table td,
+body.theme-sunset p,
+body.theme-forest .table td,
+body.theme-forest p,
+body.theme-royal .table td,
+body.theme-royal p,
+body.theme-rose .table td,
+body.theme-rose p {
+    color: #1E293B !important; /* Gehra text */
+}
+/* ==========================================================
+   🚨 ULTIMATE THEME TEXT FIX (Har Theme Ke Liye)
+   ========================================================== */
+
+/* 1. Table ka Background aur Text */
+.table, 
+.table > :not(caption) > * > * {
+    background-color: transparent !important;
+    color: var(--text-color) !important;
+    border-color: var(--border-color) !important;
+}
+
+.table thead th {
+    background-color: var(--grad-1) !important;
+    color: var(--heading-color) !important;
+    font-weight: 700 !important;
+    border-bottom: 2px solid var(--main) !important;
+}
+
+/* 2. Card aur uske andar ka har text */
+.card, .card-body, .card-title, .card-text, .card small {
+    background-color: var(--card-bg) !important;
+    color: var(--text-color) !important;
+}
+
+/* 3. Headings (Welcome, Manage Users, etc.) */
+h1, h2, h3, h4, h5, h6 {
+    color: var(--heading-color) !important;
+}
+
+/* 4. Paragraph aur Labels */
+p, span, label, div, small, td, th {
+    color: var(--text-color) !important;
+}
+
+/* 5. Input Fields (Forms) */
+.form-control, .form-select, input, textarea, select {
+    background-color: var(--card-bg) !important;
+    color: var(--text-color) !important;
+    border-color: var(--border-color) !important;
+}
+
+.form-control::placeholder {
+    color: var(--text-muted) !important;
+}
+
+/* 6. Dark Theme ke liye Special Fix (Agar text safaid ho raha ho) */
+body.theme-dark .table, 
+body.theme-dark .table td, 
+body.theme-dark .card, 
+body.theme-dark p, 
+body.theme-dark span,
+body.theme-dark label,
+body.theme-dark small {
+    color: #F1F5F9 !important; /* Light White text */
+}
+body.theme-dark .table thead th {
+    color: #FFFFFF !important;
+}
+
+/* 7. Light Themes ke liye Special Fix (Agar text dark ho raha ho) */
+body.theme-ocean .table td, 
+body.theme-ocean .card,
+body.theme-sunset .table td, 
+body.theme-sunset .card,
+body.theme-forest .table td, 
+body.theme-forest .card,
+body.theme-royal .table td, 
+body.theme-royal .card,
+body.theme-rose .table td, 
+body.theme-rose .card,
+body.theme-ocean p, body.theme-ocean span,
+body.theme-sunset p, body.theme-sunset span,
+body.theme-forest p, body.theme-forest span,
+body.theme-royal p, body.theme-royal span,
+body.theme-rose p, body.theme-rose span {
+    color: #1E293B !important; /* Dark text */
 }
