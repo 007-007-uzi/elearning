@@ -1,5 +1,5 @@
 import { auth, db } from "./firebase-config.js";
-import { signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+import { signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
 const form = document.getElementById("loginForm");
@@ -34,7 +34,15 @@ form.addEventListener("submit", async function (event) {
       const userData = userDocSnap.data();
       const actualRole = userData.role;
 
+      if (userData.disabled === true) {
+        await signOut(auth);
+        message.classList.add("alert-danger");
+        message.textContent = "This account is disabled. Contact an administrator.";
+        return;
+      }
+
       if (actualRole !== selectedRole) {
+        await signOut(auth);
         message.classList.add("alert-danger");
         message.textContent = `Access Denied! You are registered as a ${actualRole}. Please select the correct role.`;
         return;
@@ -48,11 +56,15 @@ form.addEventListener("submit", async function (event) {
       }, 1000);
 
     } else {
+      await signOut(auth);
       message.classList.add("alert-danger");
       message.textContent = "User data not found in database.";
     }
 
   } catch (error) {
+    if (auth.currentUser) {
+      await signOut(auth);
+    }
     message.classList.add("alert-danger");
     if (error.code === "auth/user-not-found" || error.code === "auth/wrong-password" || error.code === "auth/invalid-credential") {
       message.textContent = "Invalid email or password.";

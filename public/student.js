@@ -1,118 +1,289 @@
 import { auth, db, uploadToCloudinary } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
-import { 
-    doc, getDoc, collection, getDocs, addDoc, serverTimestamp, onSnapshot, orderBy 
+import {
+    addDoc, collection, doc, getDoc, getDocs, onSnapshot, orderBy, query,
+    serverTimestamp, where
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
-// DOM Elements
-const studentName = document.getElementById("studentName");
-const welcomeText = document.getElementById("welcomeText");
-const logoutBtn = document.getElementById("logoutBtn");
-const courseList = document.getElementById("courseList");
-const assignmentList = document.getElementById("assignmentList");
-const assignmentSelect = document.getElementById("assignmentSelect");
-const submissionForm = document.getElementById("submissionForm");
-const submitBtn = document.getElementById("submitBtn");
+const byId = (id) => document.getElementById(id);
+const studentName = byId("studentName");
+const welcomeText = byId("welcomeText");
+const courseList = byId("courseList");
+const assignmentList = byId("assignmentList");
+const assignmentSelect = byId("assignmentSelect");
+const submissionForm = byId("submissionForm");
+const submitBtn = byId("submitBtn");
+const resourceList = byId("resourceList");
+const quizList = byId("quizList");
+const resultsBody = byId("studentResultsBody");
+const quizForm = byId("quizTakeForm");
+const quizModal = new bootstrap.Modal(byId("quizModal"));
 
-let currentUserData = null;
+let currentUserData;
+let activeQuiz;
+let progressChart;
 
-// 1. Check Auth & Load Data
+function escapeHtml(value = "") {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+}
+
+function safeUrl(value) {
+    try {
+        const url = new URL(value);
+        return ["https:", "http:"].includes(url.protocol) ? url.href : "";
+    } catch {
+        return "";
+    }
+}
+
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
-        window.location.href = "index.html"; 
+        window.location.href = "index.html";
         return;
     }
 
-    const userDoc = await getDoc(doc(db, "users", user.uid));
-    
-    if (userDoc.exists() && userDoc.data().role === "student") {
+    try {
+        const userDoc = await getDoc(doc(db, "users", user.uid));
+        if (!userDoc.exists() || userDoc.data().role !== "student" || userDoc.data().disabled === true) {
+            alert("Access denied.");
+            await signOut(auth);
+            window.location.href = "index.html";
+            return;
+        }
+
         currentUserData = userDoc.data();
         const name = currentUserData.displayName || "Student";
-        
         studentName.textContent = name;
         welcomeText.textContent = `Welcome, ${name}!`;
-        
-        loadCourses();
-        loadAssignments();
-        loadGlobalChat(); 
+        await Promise.all([loadCourses(), loadAssignments(), loadResources(), loadQuizzes(), loadResults()]);
+        loadGlobalChat();
         updateAnalytics();
-    } else {
-        alert("Access Denied.");
-        window.location.href = "index.html";
+    } catch (error) {
+        console.error("Could not load student dashboard:", error);
+        alert(`Could not load your dashboard: ${error.message}`);
     }
 });
 
-// Logout
-logoutBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    signOut(auth).then(() => window.location.href = "index.html");
+byId("logoutBtn").addEventListener("click", async () => {
+    await signOut(auth);
+    window.location.href = "index.html";
 });
 
-// 2. Load Courses
 async function loadCourses() {
-    try {
-        const querySnapshot = await getDocs(collection(db, "subjects"));
-        courseList.innerHTML = ""; 
-
-        if (querySnapshot.empty) {
-            courseList.innerHTML = "<p class='text-muted'>No courses found.</p>";
-            return;
-        }
-
-        querySnapshot.forEach((docSnap) => {
-            const s = docSnap.data();
-            courseList.innerHTML += `
-                <div class="col-md-4 mb-3">
-                    <div class="card h-100 shadow-sm">
-                        <div class="card-body">
-                            <h6 class="card-title">${s.title}</h6>
-                            <p class="card-text text-muted mb-1"><small>Code: ${s.code || 'N/A'}</small></p>
-                            <p class="card-text text-muted"><small>Teacher: ${s.teacherName || "TBA"}</small></p>
-                        </div>
-                    </div>
-                </div>
-            `;
-        });
-    } catch (error) {
-        courseList.innerHTML = "<p class='text-danger'>Error loading courses.</p>";
+    const snapshot = await getDocs(collection(db, "subjects"));
+    byId("totalCoursesCount").textContent = snapshot.size;
+    if (snapshot.empty) {
+        courseList.innerHTML = '<p class="text-muted">No courses found.</p>';
+        return;
     }
+
+    courseList.innerHTML = snapshot.docs.map((courseDoc) => {
+        const course = courseDoc.data();
+        return `<div class="col-md-4 mb-3"><div class="card h-100"><div class="card-body">
+          <h6 class="card-title">${escapeHtml(course.title || "Course")}</h6>
+          <p class="card-text text-muted mb-1"><small>Code: ${escapeHtml(course.code || "N/A")}</small></p>
+          <p class="card-text text-muted"><small>Teacher: ${escapeHtml(course.teacherName || "TBA")}</small></p>
+          <p class="mb-0">${escapeHtml(course.description || "")}</p>
+        </div></div></div>`;
+    }).join("");
 }
 
-// 3. Load Assignments
 async function loadAssignments() {
+    const snapshot = await getDocs(collection(db, "assignments"));
+    assignmentList.innerHTML = "";
+    assignmentSelect.innerHTML = '<option value="">-- Select Assignment --</option>';
+    byId("totalAssignmentsCount").textContent = snapshot.size;
+    if (snapshot.empty) {
+        assignmentList.innerHTML = '<li class="list-group-item text-muted">No assignments posted yet.</li>';
+        return;
+    }
+
+    snapshot.forEach((assignmentDoc) => {
+        const assignment = assignmentDoc.data();
+        const link = safeUrl(assignment.fileUrl);
+        const dueDate = assignment.dueDate ? ` · Due: ${escapeHtml(assignment.dueDate)}` : "";
+        assignmentList.insertAdjacentHTML("beforeend", `
+          <li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
+            <span><strong>${escapeHtml(assignment.title || "Assignment")}</strong>${dueDate}
+              ${assignment.description ? `<br><span class="text-muted">${escapeHtml(assignment.description)}</span>` : ""}
+            </span>
+            ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">View file</a>` : ""}
+          </li>`);
+        assignmentSelect.insertAdjacentHTML("beforeend",
+            `<option value="${escapeHtml(assignmentDoc.id)}">${escapeHtml(assignment.title || "Assignment")}</option>`);
+    });
+}
+
+async function loadResources() {
+    const snapshot = await getDocs(collection(db, "resources"));
+    if (snapshot.empty) {
+        resourceList.innerHTML = '<p class="text-muted mb-0">No resources shared yet.</p>';
+        return;
+    }
+    resourceList.innerHTML = snapshot.docs.map((resourceDoc) => {
+        const resource = resourceDoc.data();
+        const url = safeUrl(resource.url);
+        return `<div class="col-md-6"><div class="resource-card h-100">
+          <strong>${escapeHtml(resource.title || "Course resource")}</strong>
+          <div class="small text-muted mb-2">${escapeHtml(resource.courseTitle || "Course")}</div>
+          ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open resource</a>` : ""}
+        </div></div>`;
+    }).join("");
+}
+
+async function loadQuizzes() {
+    const snapshot = await getDocs(collection(db, "quizzes"));
+    if (snapshot.empty) {
+        quizList.innerHTML = '<div class="list-group-item text-muted">No quizzes posted yet.</div>';
+        return;
+    }
+
+    quizList.innerHTML = snapshot.docs.map((quizDoc) => {
+        const quiz = quizDoc.data();
+        const questionCount = getQuestions(quiz).length;
+        return `<div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div><strong>${escapeHtml(quiz.title || "Quiz")}</strong>
+            <div class="small text-muted">${questionCount} question${questionCount === 1 ? "" : "s"}</div></div>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-quiz-id="${escapeHtml(quizDoc.id)}">Start quiz</button>
+        </div>`;
+    }).join("");
+
+    quizList.querySelectorAll("[data-quiz-id]").forEach((button) => {
+        button.addEventListener("click", () => openQuiz(button.dataset.quizId, snapshot));
+    });
+}
+
+function getQuestions(quiz) {
+    if (Array.isArray(quiz.questions)) return quiz.questions;
+    if (quiz.question && quiz.options) {
+        return [{
+            question: quiz.question,
+            options: quiz.options,
+            correctAnswer: quiz.correctAnswer
+        }];
+    }
+    return [];
+}
+
+function openQuiz(quizId, snapshot) {
+    const quizDoc = snapshot.docs.find((item) => item.id === quizId);
+    if (!quizDoc) return;
+    activeQuiz = { id: quizDoc.id, ...quizDoc.data() };
+    const questions = getQuestions(activeQuiz);
+    if (!questions.length) {
+        alert("This quiz does not contain any questions.");
+        return;
+    }
+
+    byId("quizModalTitle").textContent = activeQuiz.title || "Take quiz";
+    byId("quizTakeQuestions").innerHTML = questions.map((question, index) => `
+      <fieldset class="quiz-question-card">
+        <legend>${index + 1}. ${escapeHtml(question.question || "Question")}</legend>
+        ${["A", "B", "C", "D"].map((key) => `
+          <label class="quiz-option">
+            <input type="radio" name="question-${index}" value="${key}" required>
+            <span>${escapeHtml(question.options?.[key] || "")}</span>
+          </label>`).join("")}
+      </fieldset>`).join("");
+    quizForm.reset();
+    quizModal.show();
+}
+
+quizForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!activeQuiz) return;
+
+    const submitQuizBtn = byId("submitQuizBtn");
+    const questions = getQuestions(activeQuiz);
+    const correct = questions.reduce((score, question, index) => {
+        return score + (new FormData(quizForm).get(`question-${index}`) === question.correctAnswer ? 1 : 0);
+    }, 0);
+    const percentage = Math.round((correct / questions.length) * 100);
+    submitQuizBtn.disabled = true;
+    submitQuizBtn.textContent = "Saving result...";
+
     try {
-        const querySnapshot = await getDocs(collection(db, "assignments"));
-        assignmentList.innerHTML = ""; 
-        assignmentSelect.innerHTML = '<option value="">-- Select Assignment --</option>';
-
-        if (querySnapshot.empty) {
-            assignmentList.innerHTML = "<li class='list-group-item text-muted'>No assignments posted yet.</li>";
-            return;
-        }
-
-        querySnapshot.forEach((docSnap) => {
-            const a = docSnap.data();
-            assignmentList.innerHTML += `
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <div>
-                        <strong>${a.title}</strong><br>
-                        <a href="${a.fileUrl}" target="_blank" class="text-decoration-none">📎 View File</a>
-                    </div>
-                </li>
-            `;
-            assignmentSelect.innerHTML += `<option value="${docSnap.id}">${a.title}</option>`;
+        await addDoc(collection(db, "quizResults"), {
+            quizId: activeQuiz.id,
+            quizTitle: activeQuiz.title || "Quiz",
+            courseId: activeQuiz.courseId || "",
+            teacherId: activeQuiz.teacherId || "",
+            studentId: auth.currentUser.uid,
+            studentName: currentUserData.displayName || "Student",
+            score: correct,
+            total: questions.length,
+            percentage,
+            completedAt: serverTimestamp()
         });
+        quizModal.hide();
+        alert(`Quiz submitted. Your score: ${correct}/${questions.length} (${percentage}%).`);
+        await loadResults();
     } catch (error) {
-        assignmentList.innerHTML = "<li class='list-group-item text-danger'>Error loading assignments.</li>";
+        alert(`Could not save your quiz result: ${error.message}`);
+    } finally {
+        submitQuizBtn.disabled = false;
+        submitQuizBtn.textContent = "Submit quiz";
+    }
+});
+
+async function loadResults() {
+    const snapshot = await getDocs(query(collection(db, "quizResults"),
+        where("studentId", "==", auth.currentUser.uid)));
+    const results = snapshot.docs.map((resultDoc) => ({ id: resultDoc.id, ...resultDoc.data() }))
+        .sort((a, b) => timestampMillis(a.completedAt) - timestampMillis(b.completedAt));
+
+    if (!results.length) {
+        resultsBody.innerHTML = '<tr><td colspan="4" class="text-muted">No quiz results yet.</td></tr>';
+        byId("quizAverage").textContent = "--";
+    } else {
+        resultsBody.innerHTML = results.slice().reverse().map((result) => `
+          <tr><td>${escapeHtml(result.quizTitle || "Quiz")}</td>
+          <td>${Number(result.score) || 0}/${Number(result.total) || 0}</td>
+          <td>${Number(result.percentage) || 0}%</td>
+          <td>${formatDate(result.completedAt)}</td></tr>`).join("");
+        const average = Math.round(results.reduce((sum, result) => sum + (Number(result.percentage) || 0), 0) / results.length);
+        byId("quizAverage").textContent = `${average}%`;
+    }
+
+    if (progressChart) progressChart.destroy();
+    const canvas = byId("studentProgressChart");
+    if (canvas && window.Chart) {
+        progressChart = new Chart(canvas, {
+            type: "line",
+            data: {
+                labels: results.map((result) => result.quizTitle || "Quiz"),
+                datasets: [{
+                    label: "Score (%)",
+                    data: results.map((result) => Number(result.percentage) || 0),
+                    borderColor: "#0f766e",
+                    backgroundColor: "rgba(15, 118, 110, 0.14)",
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { min: 0, max: 100, ticks: { callback: (value) => `${value}%` } } }
+            }
+        });
     }
 }
 
-// 4. Submit Assignment
-submissionForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const assignmentId = assignmentSelect.value;
-    const file = document.getElementById("submissionFile").files[0];
+function timestampMillis(timestamp) {
+    return timestamp?.toMillis?.() || 0;
+}
 
+function formatDate(timestamp) {
+    return timestamp?.toDate ? timestamp.toDate().toLocaleDateString() : "Just now";
+}
+
+submissionForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const assignmentId = assignmentSelect.value;
+    const file = byId("submissionFile").files[0];
     if (!assignmentId || !file) {
         alert("Please select an assignment and upload a file.");
         return;
@@ -120,121 +291,104 @@ submissionForm.addEventListener("submit", async (e) => {
 
     submitBtn.disabled = true;
     submitBtn.textContent = "Uploading...";
-
     try {
         const fileData = await uploadToCloudinary(file, "submissions");
         await addDoc(collection(db, "submissions"), {
-            assignmentId: assignmentId,
+            assignmentId,
             studentId: auth.currentUser.uid,
-            studentName: currentUserData.displayName,
+            studentName: currentUserData.displayName || "Student",
             fileUrl: fileData.url,
             submittedAt: serverTimestamp(),
             grade: "Pending"
         });
-
         alert("Assignment submitted successfully!");
         submissionForm.reset();
     } catch (error) {
-        alert("Error submitting assignment: " + error.message);
+        alert(`Error submitting assignment: ${error.message}`);
     } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Submit";
     }
 });
 
-// ═══════════════════════════════════════════════════════════
-// 5. BUTTONS TOGGLE LOGIC (Global vs AI)
-// ═══════════════════════════════════════════════════════════
-const globalChatBtn = document.getElementById("globalChatBtn");
-const globalChatPopup = document.getElementById("globalChatPopup");
-const aiChatBtn = document.getElementById("aiChatBtn");
-const aiChatPopup = document.getElementById("aiChatPopup");
+const chatWindow = byId("globalChatPopup");
+const globalChatBox = byId("globalChatBox");
+const globalChatInput = byId("globalChatInput");
 
-globalChatBtn.addEventListener("click", () => {
-    globalChatPopup.classList.toggle("show");
-    aiChatPopup.classList.remove("show"); // Doosra band karo
-});
+function openChat(panel) {
+    chatWindow.classList.add("show");
+    setChatTab(panel);
+}
 
-aiChatBtn.addEventListener("click", () => {
-    aiChatPopup.classList.toggle("show");
-    globalChatPopup.classList.remove("show"); // Doosra band karo
-});
+function setChatTab(panel) {
+    const isAi = panel === "ai";
+    byId("globalChatPanel").classList.toggle("d-none", isAi);
+    byId("aiChatPanel").classList.toggle("d-none", !isAi);
+    byId("globalChatTab").classList.toggle("active", !isAi);
+    byId("aiChatTab").classList.toggle("active", isAi);
+    byId("globalChatTab").setAttribute("aria-selected", String(!isAi));
+    byId("aiChatTab").setAttribute("aria-selected", String(isAi));
+}
 
-// ═══════════════════════════════════════════════════════════
-// 6. GLOBAL CHAT LOGIC (Firebase)
-// ═══════════════════════════════════════════════════════════
-const globalChatBox = document.getElementById("globalChatBox");
-const globalChatInput = document.getElementById("globalChatInput");
-const sendGlobalChatBtn = document.getElementById("sendGlobalChatBtn");
+byId("globalChatBtn").addEventListener("click", () => openChat("global"));
+byId("aiChatBtn").addEventListener("click", () => openChat("ai"));
+byId("globalChatTab").addEventListener("click", () => setChatTab("global"));
+byId("aiChatTab").addEventListener("click", () => setChatTab("ai"));
+byId("closeGlobalChat").addEventListener("click", () => chatWindow.classList.remove("show"));
 
 function loadGlobalChat() {
-    const q = query(collection(db, "chats"), orderBy("timestamp", "asc"));
-    
-    onSnapshot(q, (snapshot) => {
-        globalChatBox.innerHTML = ""; 
-        
+    const chatQuery = query(collection(db, "chats"), orderBy("timestamp", "asc"));
+    onSnapshot(chatQuery, (snapshot) => {
         if (snapshot.empty) {
             globalChatBox.innerHTML = '<div class="text-center text-muted mt-5 small">No messages yet. Say hello!</div>';
             return;
         }
-
-        snapshot.forEach((doc) => {
-            const msg = doc.data();
-            const isMe = msg.senderId === auth.currentUser.uid;
-            const msgClass = isMe ? "my-msg" : "other-msg";
-            
-            globalChatBox.innerHTML += `
-                <div class="chat-message ${msgClass}" style="${isMe ? 'background: #0d6efd;' : ''}">
-                    <span class="chat-sender"><strong>${msg.senderName}</strong> (${msg.senderRole})</span>
-                    <div>${msg.message}</div>
-                </div>
-            `;
-        });
+        globalChatBox.innerHTML = snapshot.docs.map((messageDoc) => {
+            const message = messageDoc.data();
+            const ownMessage = message.senderId === auth.currentUser.uid;
+            return `<div class="chat-message ${ownMessage ? "my-msg" : "other-msg"}">
+              <span class="chat-sender"><strong>${escapeHtml(message.senderName || "User")}</strong>
+                (${escapeHtml(message.senderRole || "member")})</span>
+              <div>${escapeHtml(message.message || "")}</div>
+            </div>`;
+        }).join("");
         globalChatBox.scrollTop = globalChatBox.scrollHeight;
+    }, (error) => {
+        console.error("Could not load class chat:", error);
+        globalChatBox.innerHTML = '<div class="text-danger small">Chat could not be loaded.</div>';
     });
 }
 
-sendGlobalChatBtn.addEventListener("click", async () => {
+async function sendGlobalChat() {
     const text = globalChatInput.value.trim();
     if (!text) return;
-    
-    globalChatInput.value = ""; 
-    
     try {
         await addDoc(collection(db, "chats"), {
             senderId: auth.currentUser.uid,
-            senderName: currentUserData.displayName, 
-            senderRole: currentUserData.role,        
+            senderName: currentUserData.displayName || "Student",
+            senderRole: currentUserData.role,
             message: text,
             timestamp: serverTimestamp()
         });
+        globalChatInput.value = "";
     } catch (error) {
-        alert("Failed to send: " + error.message);
+        alert(`Failed to send message: ${error.message}`);
+    }
+}
+
+byId("sendGlobalChatBtn").addEventListener("click", sendGlobalChat);
+globalChatInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        sendGlobalChat();
     }
 });
 
-globalChatInput.addEventListener("keypress", (e) => {
-    if (e.key === "Enter") {
-        e.preventDefault();
-        sendGlobalChatBtn.click();
-    }
-});
-// ═══════════════════════════════════════════════════════════
-// UPDATE ANALYTICS CARDS
-// ═══════════════════════════════════════════════════════════
 async function updateAnalytics() {
     try {
-        // Total Courses ka data laao
-        const subjectsSnap = await getDocs(collection(db, "subjects"));
-        const totalCoursesElement = document.getElementById("totalCoursesCount");
-        if (totalCoursesElement) totalCoursesElement.textContent = subjectsSnap.size;
-
-        // Total Assignments ka data laao
         const assignmentsSnap = await getDocs(collection(db, "assignments"));
-        const totalAssignmentsElement = document.getElementById("totalAssignmentsCount");
-        if (totalAssignmentsElement) totalAssignmentsElement.textContent = assignmentsSnap.size;
-        
+        byId("totalAssignmentsCount").textContent = assignmentsSnap.size;
     } catch (error) {
-        console.log("Analytics load error:", error);
+        console.error("Could not update dashboard analytics:", error);
     }
 }

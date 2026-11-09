@@ -1,366 +1,465 @@
 import { auth, db, uploadToCloudinary } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
-import { 
-    doc, getDoc, collection, getDocs, query, where, addDoc, updateDoc, serverTimestamp, onSnapshot, orderBy 
+import {
+    addDoc, collection, doc, getDoc, getDocs, onSnapshot, orderBy, query,
+    serverTimestamp, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
-// DOM Elements
-const teacherName = document.getElementById("teacherName");
-const welcomeText = document.getElementById("welcomeText");
-const logoutBtn = document.getElementById("logoutBtn");
+const byId = (id) => document.getElementById(id);
+const courseForm = byId("courseForm");
+const assignmentForm = byId("assignmentForm");
+const quizForm = byId("quizForm");
+const resourceForm = byId("resourceForm");
+const courseTableBody = byId("courseTableBody");
+const submissionTableBody = byId("submissionTableBody");
+const assignmentCourseSelect = byId("assignmentCourse");
+const quizCourseSelect = byId("quizCourse");
+const resourceCourseSelect = byId("resourceCourse");
 
-// Forms
-const courseForm = document.getElementById("courseForm");
-const assignmentForm = document.getElementById("assignmentForm");
-const quizForm = document.getElementById("quizForm");
-
-// Tables
-const courseTableBody = document.getElementById("courseTableBody");
-const submissionTableBody = document.getElementById("submissionTableBody");
-
-// Dropdowns
-const assignmentCourseSelect = document.getElementById("assignmentCourse");
-const quizCourseSelect = document.getElementById("quizCourse");
-
-let currentUserData = null;
+let currentUserData;
 let myCourses = [];
+let progressChart;
 
-// 1. Check Auth
+function escapeHtml(value = "") {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+}
+
+function safeUrl(value) {
+    try {
+        const url = new URL(value);
+        return ["https:", "http:"].includes(url.protocol) ? url.href : "";
+    } catch {
+        return "";
+    }
+}
+
 onAuthStateChanged(auth, async (user) => {
-    if (!user) { window.location.href = "index.html"; return; }
+    if (!user) {
+        window.location.href = "index.html";
+        return;
+    }
 
-    const userDoc = await getDoc(doc(db, "users", user.uid));
-    if (userDoc.exists() && userDoc.data().role === "teacher") {
+    try {
+        const userDoc = await getDoc(doc(db, "users", user.uid));
+        if (!userDoc.exists() || userDoc.data().role !== "teacher" || userDoc.data().disabled === true) {
+            alert("Access denied.");
+            await signOut(auth);
+            window.location.href = "index.html";
+            return;
+        }
         currentUserData = userDoc.data();
         const name = currentUserData.displayName || "Teacher";
-        teacherName.textContent = name;
-        welcomeText.textContent = `Welcome, ${name}!`;
-        
-        loadCourses(); 
-        loadSubmissions();
-             loadChat();
-    } else {
-        alert("Access Denied.");
-        window.location.href = "index.html";
+        byId("teacherName").textContent = name;
+        byId("welcomeText").textContent = `Welcome, ${name}!`;
+        await loadCourses();
+        await Promise.all([loadSubmissions(), loadQuizResults()]);
+        loadChat();
+    } catch (error) {
+        console.error("Could not load teacher dashboard:", error);
+        alert(`Could not load your dashboard: ${error.message}`);
     }
 });
 
-// Logout
-logoutBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    signOut(auth).then(() => window.location.href = "index.html");
+byId("logoutBtn").addEventListener("click", async () => {
+    await signOut(auth);
+    window.location.href = "index.html";
 });
 
-// 2. Add New Course
-courseForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById("addCourseBtn");
-    btn.disabled = true; btn.textContent = "Adding...";
+courseForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("addCourseBtn");
+    const title = byId("courseTitle").value.trim();
+    const description = byId("courseDescription").value.trim();
+    if (!title) return;
 
-    const title = document.getElementById("courseTitle").value;
-    const desc = document.getElementById("courseDescription").value;
-
+    button.disabled = true;
+    button.textContent = "Adding...";
     try {
         await addDoc(collection(db, "subjects"), {
-            title: title,
-            description: desc,
+            title,
+            description,
             teacherId: auth.currentUser.uid,
-            teacherName: currentUserData.displayName,
+            teacherName: currentUserData.displayName || "Teacher",
             createdAt: serverTimestamp()
         });
-        alert("Course Added!");
         courseForm.reset();
-        loadCourses();
+        await loadCourses();
+        alert("Course added successfully.");
     } catch (error) {
-        alert("Error: " + error.message);
+        alert(`Could not add course: ${error.message}`);
     } finally {
-        btn.disabled = false; btn.textContent = "Add Course";
+        button.disabled = false;
+        button.textContent = "Add Course";
     }
 });
 
-// 3. Load Courses (And populate dropdowns)
 async function loadCourses() {
-    try {
-        const q = query(collection(db, "subjects"), where("teacherId", "==", auth.currentUser.uid));
-        const snapshot = await getDocs(q);
-        
-        courseTableBody.innerHTML = "";
-        assignmentCourseSelect.innerHTML = '<option value="">Select Course</option>';
-        quizCourseSelect.innerHTML = '<option value="">Select Course</option>';
-        myCourses = [];
+    const coursesQuery = query(collection(db, "subjects"), where("teacherId", "==", auth.currentUser.uid));
+    const snapshot = await getDocs(coursesQuery);
+    myCourses = snapshot.docs.map((courseDoc) => ({ id: courseDoc.id, ...courseDoc.data() }));
+    courseTableBody.innerHTML = "";
+    [assignmentCourseSelect, quizCourseSelect, resourceCourseSelect].forEach((select) => {
+        select.innerHTML = '<option value="">Select Course</option>';
+        select.disabled = myCourses.length === 0;
+    });
 
-        if (snapshot.empty) {
-            courseTableBody.innerHTML = "<tr><td colspan='3'>No courses created yet.</td></tr>";
-            return;
-        }
-
-        snapshot.forEach(docSnap => {
-            const c = docSnap.data();
-            myCourses.push({ id: docSnap.id, ...c });
-
-            courseTableBody.innerHTML += `
-                <tr>
-                    <td>${c.title}</td>
-                    <td>${c.description || "-"}</td>
-                    <td>0</td>
-                </tr>`;
-
-            assignmentCourseSelect.innerHTML += `<option value="${docSnap.id}">${c.title}</option>`;
-            quizCourseSelect.innerHTML += `<option value="${docSnap.id}">${c.title}</option>`;
-        });
-    } catch (error) {
-        console.error(error);
+    if (!myCourses.length) {
+        courseTableBody.innerHTML = '<tr><td colspan="3" class="text-muted">No courses created yet.</td></tr>';
+        return;
     }
-}
-
-// 4. Add Assignment (With Cloudinary Upload)
-assignmentForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById("addAssignmentBtn");
-    const file = document.getElementById("assignmentFile").files[0];
-    const courseId = assignmentCourseSelect.value;
-    const title = document.getElementById("assignmentTitle").value;
-    
-    if (!courseId || !title) return alert("Select course and enter title");
-    if (!file) return alert("Please upload a file");
-
-    btn.disabled = true; btn.textContent = "Uploading...";
-
-    try {
-        // Upload to Cloudinary
-        const fileData = await uploadToCloudinary(file, "assignments");
-
-        // Save to Firestore
-        await addDoc(collection(db, "assignments"), {
-            courseId: courseId,
-            teacherId: auth.currentUser.uid,
-            title: title,
-            description: document.getElementById("assignmentDescription").value,
-            dueDate: document.getElementById("assignmentDueDate").value,
-            fileUrl: fileData.url,
-            createdAt: serverTimestamp()
+    myCourses.forEach((course) => {
+        courseTableBody.insertAdjacentHTML("beforeend", `
+          <tr><td>${escapeHtml(course.title)}</td><td>${escapeHtml(course.description || "-")}</td><td>—</td></tr>`);
+        [assignmentCourseSelect, quizCourseSelect, resourceCourseSelect].forEach((select) => {
+            select.insertAdjacentHTML("beforeend",
+                `<option value="${escapeHtml(course.id)}">${escapeHtml(course.title)}</option>`);
         });
-
-        alert("Assignment Added Successfully!");
-        assignmentForm.reset();
-    } catch (error) {
-        alert("Error: " + error.message);
-    } finally {
-        btn.disabled = false; btn.textContent = "Add Assignment";
-    }
-});
-
-// 5. Add Quiz
-quizForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById("addQuizBtn");
-    btn.disabled = true; btn.textContent = "Saving...";
-
-    try {
-        await addDoc(collection(db, "quizzes"), {
-            courseId: quizCourseSelect.value,
-            teacherId: auth.currentUser.uid,
-            title: document.getElementById("quizTitle").value,
-            question: document.getElementById("quizQuestion").value,
-            options: {
-                A: document.getElementById("optionA").value,
-                B: document.getElementById("optionB").value,
-                C: document.getElementById("optionC").value,
-                D: document.getElementById("optionD").value
-            },
-            correctAnswer: document.getElementById("correctAnswer").value,
-            createdAt: serverTimestamp()
-        });
-        alert("Quiz Added!");
-        quizForm.reset();
-    } catch (error) {
-        alert("Error: " + error.message);
-    } finally {
-        btn.disabled = false; btn.textContent = "Add Quiz";
-    }
-});
-
-// 6. Load Student Submissions
-async function loadSubmissions() {
-    try {
-        // Find assignments created by this teacher
-        const myAssignmentsSnap = await getDocs(query(collection(db, "assignments"), where("teacherId", "==", auth.currentUser.uid)));
-        const myAssignIds = myAssignmentsSnap.docs.map(d => d.id);
-
-        if (myAssignIds.length === 0) {
-            submissionTableBody.innerHTML = "<tr><td colspan='4'>No submissions yet.</td></tr>";
-            return;
-        }
-
-        const subsSnap = await getDocs(collection(db, "submissions"));
-        submissionTableBody.innerHTML = ""; 
-
-        subsSnap.forEach(docSnap => {
-            const sub = docSnap.data();
-            // Check if this submission belongs to one of my assignments
-            if (myAssignIds.includes(sub.assignmentId)) {
-                
-                // Find assignment title
-                const assignDoc = myAssignIds.find(id => id === sub.assignmentId);
-                const assignTitle = myAssignmentsSnap.docs.find(d => d.id === sub.assignmentId)?.data().title;
-
-                submissionTableBody.innerHTML += `
-                    <tr>
-                        <td>${sub.studentName}</td>
-                        <td>${assignTitle || "Assignment"}</td>
-                        <td><a href="${sub.fileUrl}" target="_blank" class="btn btn-sm btn-outline-info">View</a></td>
-                        <td>
-                            <div class="input-group input-group-sm">
-                                <input type="number" class="form-control" id="grade_${docSnap.id}" value="${sub.grade || ''}" placeholder="Marks">
-                                <button class="btn btn-success" onclick="saveGrade('${docSnap.id}')">Save</button>
-                            </div>
-                        </td>
-                    </tr>`;
-            }
-        });
-    } catch (error) {
-        console.error(error);
-    }
-}
-
-// 7. Save Grade (Global function for onclick)
-window.saveGrade = async (submissionId) => {
-    const marks = document.getElementById(`grade_${submissionId}`).value;
-    if (marks === "") return alert("Enter marks");
-    
-    try {
-        await updateDoc(doc(db, "submissions", submissionId), {
-            grade: marks
-        });
-        alert("Marks Saved!");
-    } catch (error) {
-        alert("Error saving marks: " + error.message);
-    }
-};
-
-// GOOGLE SEARCH INTEGRATION
-
-//const GOOGLE_API_KEY = "AIzaSyC6g4fvjyf5XejBDJcnKNxHf-7eOGw5VKA"; 
-//const SEARCH_ENGINE_ID = "f175f99d8403b4a8f"; 
-
-//const searchBtn = document.getElementById("searchBtn");
-//const searchInput = document.getElementById("searchInput");
-//const searchResults = document.getElementById("searchResults");
-
-/*/if (searchBtn) {
-    searchBtn.addEventListener("click", performSearch);
-    searchInput.addEventListener("keypress", (e) => {
-        if (e.key === "Enter") performSearch();
     });
 }
 
-async function performSearch() {
-    const queryText = searchInput.value.trim();
-    if (!queryText) return;
-
-    searchResults.innerHTML = '<p class="text-center text-primary">Searching the web...</p>';
-
-    try {
-        const url = `https://www.googleapis.com/customsearch/v1?key=${GOOGLE_API_KEY}&cx=${SEARCH_ENGINE_ID}&q=${encodeURIComponent(queryText)}`;
-        
-        const response = await fetch(url);
-        const data = await response.json();
-
-        if (data.items && data.items.length > 0) {
-            searchResults.innerHTML = "";
-            
-            data.items.forEach(item => {
-                searchResults.innerHTML += `
-                    <div class="card mb-3 shadow-sm">
-                        <div class="card-body">
-                            <a href="${item.link}" target="_blank" class="text-decoration-none fs-5 fw-bold">${item.title}</a>
-                            <p class="text-muted small mb-1">${item.displayLink}</p>
-                            <p class="mb-0">${item.snippet}</p>
-                        </div>
-                    </div>
-                `;
-            });
-        } else {
-            searchResults.innerHTML = '<p class="text-center text-muted">No results found. Try different keywords.</p>';
-        }
-    } catch (error) {
-        searchResults.innerHTML = '<p class="text-center text-danger">Error connecting to search. Please try again later.</p>';
+assignmentForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("addAssignmentBtn");
+    const courseId = assignmentCourseSelect.value;
+    const title = byId("assignmentTitle").value.trim();
+    const file = byId("assignmentFile").files[0];
+    if (!courseId || !title || !file) {
+        alert("Select a course, enter an assignment title, and choose a file.");
+        return;
     }
-}*/
 
-// CHAT SYSTEM LOGIC
-
-const chatToggleBtn = document.getElementById("chatToggleBtn");
-const chatPopup = document.getElementById("chatPopup");
-const closeChatBtn = document.getElementById("closeChatBtn");
-const chatBox = document.getElementById("chatBox");
-const chatInput = document.getElementById("chatInput");
-const sendChatBtn = document.getElementById("sendChatBtn");
-
-// Toggle Open/Close
-chatToggleBtn.addEventListener("click", () => {
-    chatPopup.classList.toggle("show");
+    button.disabled = true;
+    button.textContent = "Uploading...";
+    try {
+        const fileData = await uploadToCloudinary(file, "assignments");
+        await addDoc(collection(db, "assignments"), {
+            courseId,
+            teacherId: auth.currentUser.uid,
+            title,
+            description: byId("assignmentDescription").value.trim(),
+            dueDate: byId("assignmentDueDate").value,
+            fileUrl: fileData.url,
+            createdAt: serverTimestamp()
+        });
+        assignmentForm.reset();
+        alert("Assignment added.");
+    } catch (error) {
+        alert(`Could not add assignment: ${error.message}`);
+    } finally {
+        button.disabled = false;
+        button.textContent = "Add Assignment";
+    }
 });
 
-// Close
-closeChatBtn.addEventListener("click", () => {
-    chatPopup.classList.remove("show");
+byId("addQuestionBtn").addEventListener("click", () => {
+    const questionNumber = byId("quizQuestions").querySelectorAll(".quiz-question-editor").length + 1;
+    const question = document.createElement("fieldset");
+    question.className = "quiz-question-editor";
+    question.innerHTML = `
+      <legend>Question ${questionNumber}</legend>
+      <button type="button" class="btn btn-sm btn-outline-danger remove-question-btn">Remove question</button>
+      <label class="form-label">Question</label>
+      <input type="text" class="form-control mb-3" data-field="question" required>
+      <div class="row">
+        <div class="col-md-6 mb-3"><label class="form-label">Option A</label><input type="text" class="form-control" data-option="A" required></div>
+        <div class="col-md-6 mb-3"><label class="form-label">Option B</label><input type="text" class="form-control" data-option="B" required></div>
+        <div class="col-md-6 mb-3"><label class="form-label">Option C</label><input type="text" class="form-control" data-option="C" required></div>
+        <div class="col-md-6 mb-3"><label class="form-label">Option D</label><input type="text" class="form-control" data-option="D" required></div>
+      </div>
+      <label class="form-label">Correct answer</label>
+      <select class="form-select" data-field="correctAnswer" required>
+        <option value="A">Option A</option><option value="B">Option B</option>
+        <option value="C">Option C</option><option value="D">Option D</option>
+      </select>`;
+    byId("quizQuestions").append(question);
 });
 
-// Listen for messages
+byId("quizQuestions").addEventListener("click", (event) => {
+    if (!event.target.classList.contains("remove-question-btn")) return;
+    event.target.closest(".quiz-question-editor").remove();
+    byId("quizQuestions").querySelectorAll(".quiz-question-editor legend").forEach((legend, index) => {
+        legend.textContent = `Question ${index + 1}`;
+    });
+});
+
+quizForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("addQuizBtn");
+    const courseId = quizCourseSelect.value;
+    const title = byId("quizTitle").value.trim();
+    const questionEditors = [...byId("quizQuestions").querySelectorAll(".quiz-question-editor")];
+    if (!courseId || !title || !questionEditors.length) {
+        alert("Select a course, enter a quiz title, and add at least one question.");
+        return;
+    }
+
+    const questions = questionEditors.map((editor) => ({
+        question: editor.querySelector('[data-field="question"]').value.trim(),
+        options: Object.fromEntries(["A", "B", "C", "D"].map((key) => [
+            key, editor.querySelector(`[data-option="${key}"]`).value.trim()
+        ])),
+        correctAnswer: editor.querySelector('[data-field="correctAnswer"]').value
+    }));
+    const emptyQuestion = questions.some((question) =>
+        !question.question || Object.values(question.options).some((option) => !option));
+    if (emptyQuestion) {
+        alert("Complete every question and answer option.");
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Saving...";
+    try {
+        const course = myCourses.find((item) => item.id === courseId);
+        await addDoc(collection(db, "quizzes"), {
+            courseId,
+            courseTitle: course?.title || "",
+            teacherId: auth.currentUser.uid,
+            title,
+            questions,
+            createdAt: serverTimestamp()
+        });
+        quizForm.reset();
+        byId("quizQuestions").innerHTML = `
+          <fieldset class="quiz-question-editor">
+            <legend>Question 1</legend>
+            <label class="form-label">Question</label>
+            <input type="text" class="form-control mb-3" data-field="question" required>
+            <div class="row">
+              <div class="col-md-6 mb-3"><label class="form-label">Option A</label><input type="text" class="form-control" data-option="A" required></div>
+              <div class="col-md-6 mb-3"><label class="form-label">Option B</label><input type="text" class="form-control" data-option="B" required></div>
+              <div class="col-md-6 mb-3"><label class="form-label">Option C</label><input type="text" class="form-control" data-option="C" required></div>
+              <div class="col-md-6 mb-3"><label class="form-label">Option D</label><input type="text" class="form-control" data-option="D" required></div>
+            </div>
+            <label class="form-label">Correct answer</label>
+            <select class="form-select" data-field="correctAnswer" required>
+              <option value="A">Option A</option><option value="B">Option B</option>
+              <option value="C">Option C</option><option value="D">Option D</option>
+            </select>
+          </fieldset>`;
+        alert("Quiz added.");
+    } catch (error) {
+        alert(`Could not save quiz: ${error.message}`);
+    } finally {
+        button.disabled = false;
+        button.textContent = "Add Quiz";
+    }
+});
+
+resourceForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("addResourceBtn");
+    const courseId = resourceCourseSelect.value;
+    const title = byId("resourceTitle").value.trim();
+    const externalUrl = byId("resourceUrl").value.trim();
+    const file = byId("resourceFile").files[0];
+    if (!courseId || !title || (!externalUrl && !file)) {
+        alert("Select a course and provide either an external URL or a file.");
+        return;
+    }
+    const url = externalUrl ? safeUrl(externalUrl) : "";
+    if (externalUrl && !url) {
+        alert("Enter a valid HTTP or HTTPS resource URL.");
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = file ? "Uploading..." : "Adding...";
+    try {
+        const course = myCourses.find((item) => item.id === courseId);
+        const fileData = file ? await uploadToCloudinary(file, "course-resources") : null;
+        await addDoc(collection(db, "resources"), {
+            courseId,
+            courseTitle: course?.title || "",
+            teacherId: auth.currentUser.uid,
+            title,
+            url: fileData?.url || url,
+            source: fileData ? "upload" : "external",
+            createdAt: serverTimestamp()
+        });
+        resourceForm.reset();
+        alert("Course resource added.");
+    } catch (error) {
+        alert(`Could not add resource: ${error.message}`);
+    } finally {
+        button.disabled = false;
+        button.textContent = "Add resource";
+    }
+});
+
+async function loadSubmissions() {
+    const assignmentsSnapshot = await getDocs(query(collection(db, "assignments"),
+        where("teacherId", "==", auth.currentUser.uid)));
+    const assignmentById = new Map(assignmentsSnapshot.docs.map((item) => [item.id, item.data()]));
+    if (!assignmentById.size) {
+        submissionTableBody.innerHTML = '<tr><td colspan="4" class="text-muted">No submissions yet.</td></tr>';
+        return;
+    }
+    const submissionSnapshots = await Promise.all([...assignmentById.keys()].map((assignmentId) =>
+        getDocs(query(collection(db, "submissions"), where("assignmentId", "==", assignmentId)))));
+    const submissions = submissionSnapshots.flatMap((snapshot) => snapshot.docs);
+    if (!submissions.length) {
+        submissionTableBody.innerHTML = '<tr><td colspan="4" class="text-muted">No submissions yet.</td></tr>';
+        return;
+    }
+
+    submissionTableBody.innerHTML = submissions.map((submissionDoc) => {
+        const submission = submissionDoc.data();
+        const assignment = assignmentById.get(submission.assignmentId);
+        const fileUrl = safeUrl(submission.fileUrl);
+        return `<tr>
+          <td>${escapeHtml(submission.studentName || "Student")}</td>
+          <td>${escapeHtml(assignment.title || "Assignment")}</td>
+          <td>${fileUrl ? `<a href="${escapeHtml(fileUrl)}" target="_blank" rel="noopener noreferrer">View file</a>` : "—"}</td>
+          <td><div class="input-group input-group-sm">
+            <input type="number" min="0" class="form-control" id="grade_${escapeHtml(submissionDoc.id)}"
+              value="${escapeHtml(submission.grade === "Pending" ? "" : submission.grade || "")}" placeholder="Marks">
+            <button type="button" class="btn btn-success" data-save-grade="${escapeHtml(submissionDoc.id)}">Save</button>
+          </div></td>
+        </tr>`;
+    }).join("");
+}
+
+submissionTableBody.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-save-grade]");
+    if (!button) return;
+    const submissionId = button.dataset.saveGrade;
+    const marks = byId(`grade_${submissionId}`).value;
+    if (marks === "" || Number(marks) < 0) {
+        alert("Enter a valid non-negative mark.");
+        return;
+    }
+    button.disabled = true;
+    try {
+        await updateDoc(doc(db, "submissions", submissionId), { grade: marks });
+        alert("Marks saved.");
+    } catch (error) {
+        alert(`Could not save marks: ${error.message}`);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+async function loadQuizResults() {
+    const snapshot = await getDocs(query(collection(db, "quizResults"),
+        where("teacherId", "==", auth.currentUser.uid)));
+    const results = snapshot.docs.map((resultDoc) => resultDoc.data());
+    results.sort((a, b) => (b.completedAt?.toMillis?.() || 0) - (a.completedAt?.toMillis?.() || 0));
+    const resultsBody = byId("quizResultsBody");
+    if (!results.length) {
+        resultsBody.innerHTML = '<tr><td colspan="5" class="text-muted">No quiz results yet.</td></tr>';
+    } else {
+        resultsBody.innerHTML = results.map((result) => `
+          <tr><td>${escapeHtml(result.studentName || "Student")}</td>
+          <td>${escapeHtml(result.quizTitle || "Quiz")}</td>
+          <td>${Number(result.score) || 0}/${Number(result.total) || 0}</td>
+          <td>${Number(result.percentage) || 0}%</td>
+          <td>${result.completedAt?.toDate ? result.completedAt.toDate().toLocaleDateString() : "Just now"}</td></tr>`
+        ).join("");
+    }
+
+    const byQuiz = new Map();
+    results.forEach((result) => {
+        const title = result.quizTitle || "Quiz";
+        const entry = byQuiz.get(title) || { total: 0, count: 0 };
+        entry.total += Number(result.percentage) || 0;
+        entry.count += 1;
+        byQuiz.set(title, entry);
+    });
+    if (progressChart) progressChart.destroy();
+    const canvas = byId("teacherProgressChart");
+    if (canvas && window.Chart) {
+        progressChart = new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: [...byQuiz.keys()],
+                datasets: [{
+                    label: "Average score (%)",
+                    data: [...byQuiz.values()].map((item) => Math.round(item.total / item.count)),
+                    backgroundColor: "rgba(15, 118, 110, 0.75)",
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { min: 0, max: 100, ticks: { callback: (value) => `${value}%` } } }
+            }
+        });
+    }
+}
+
+const chatWindow = byId("chatPopup");
+const chatBox = byId("chatBox");
+const chatInput = byId("chatInput");
+
+function setChatTab(panel) {
+    const isAi = panel === "ai";
+    byId("teacherGlobalChatPanel").classList.toggle("d-none", isAi);
+    byId("teacherAiChatPanel").classList.toggle("d-none", !isAi);
+    byId("teacherGlobalChatTab").classList.toggle("active", !isAi);
+    byId("teacherAiChatTab").classList.toggle("active", isAi);
+    byId("teacherGlobalChatTab").setAttribute("aria-selected", String(!isAi));
+    byId("teacherAiChatTab").setAttribute("aria-selected", String(isAi));
+}
+
+function openChat(panel) {
+    chatWindow.classList.add("show");
+    setChatTab(panel);
+}
+
+byId("chatToggleBtn").addEventListener("click", () => openChat("global"));
+byId("aiChatToggleBtn").addEventListener("click", () => openChat("ai"));
+byId("teacherGlobalChatTab").addEventListener("click", () => setChatTab("global"));
+byId("teacherAiChatTab").addEventListener("click", () => setChatTab("ai"));
+byId("closeChatBtn").addEventListener("click", () => chatWindow.classList.remove("show"));
+
 function loadChat() {
-    // orderBy("timestamp", "asc") zaroori hai taake purane message pehle aur naye baad mein aayen
-    const q = query(collection(db, "chats"), orderBy("timestamp", "asc"));
-    
-    onSnapshot(q, (snapshot) => {
-        chatBox.innerHTML = ""; // Clear old messages
-        
+    const chatQuery = query(collection(db, "chats"), orderBy("timestamp", "asc"));
+    onSnapshot(chatQuery, (snapshot) => {
         if (snapshot.empty) {
             chatBox.innerHTML = '<div class="text-center text-muted mt-5 small">No messages yet. Say hello!</div>';
             return;
         }
-
-        snapshot.forEach((doc) => {
-            const msg = doc.data();
-            const isMe = msg.senderId === auth.currentUser.uid;
-            const msgClass = isMe ? "my-msg" : "other-msg";
-            
-            chatBox.innerHTML += `
-                <div class="chat-message ${msgClass}">
-                    <span class="chat-sender"><strong>${msg.senderName}</strong> (${msg.senderRole})</span>
-                    <div>${msg.message}</div>
-                </div>
-            `;
-        });
-        // Auto scroll to bottom
+        chatBox.innerHTML = snapshot.docs.map((messageDoc) => {
+            const message = messageDoc.data();
+            const ownMessage = message.senderId === auth.currentUser.uid;
+            return `<div class="chat-message ${ownMessage ? "my-msg" : "other-msg"}">
+              <span class="chat-sender"><strong>${escapeHtml(message.senderName || "User")}</strong>
+                (${escapeHtml(message.senderRole || "member")})</span>
+              <div>${escapeHtml(message.message || "")}</div>
+            </div>`;
+        }).join("");
         chatBox.scrollTop = chatBox.scrollHeight;
+    }, (error) => {
+        console.error("Could not load class chat:", error);
+        chatBox.innerHTML = '<div class="text-danger small">Chat could not be loaded.</div>';
     });
 }
 
-// Send Message
-sendChatBtn.addEventListener("click", async () => {
+async function sendChat() {
     const text = chatInput.value.trim();
     if (!text) return;
-    
-    chatInput.value = ""; // Clear input
-    
     try {
         await addDoc(collection(db, "chats"), {
             senderId: auth.currentUser.uid,
-            senderName: currentUserData.displayName, 
-            senderRole: currentUserData.role,        
+            senderName: currentUserData.displayName || "Teacher",
+            senderRole: currentUserData.role,
             message: text,
             timestamp: serverTimestamp()
         });
+        chatInput.value = "";
     } catch (error) {
-        alert("Failed to send: " + error.message);
+        alert(`Failed to send message: ${error.message}`);
     }
-});
+}
 
-// Enter key dabane par send
-chatInput.addEventListener("keypress", (e) => {
-    if (e.key === "Enter") {
-        e.preventDefault();
-        sendChatBtn.click();
+byId("sendChatBtn").addEventListener("click", sendChat);
+chatInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        sendChat();
     }
 });

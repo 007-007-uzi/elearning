@@ -35,9 +35,9 @@ import {
 
 const firebaseConfig = {
   apiKey: "AIzaSyCSXeCmCG-muzxyNUCHTrU2k2vEB3qnjc8",
-  authDomain: "e-learning-platform-dde92.firebaseapp.com",
-  projectId: "e-learning-platform-dde92",
-  storageBucket: "e-learning-platform-dde92.firebasestorage.app",
+  authDomain: "e-learning--platform-dde92.firebaseapp.com",
+  projectId: "e-learning--platform-dde92",
+  storageBucket: "e-learning--platform-dde92.firebasestorage.app",
   messagingSenderId: "664030736751",
   appId: "1:664030736751:web:a728ab4b3863fee990389a"
 };
