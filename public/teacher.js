@@ -405,16 +405,17 @@ function setChatTab(panel) {
     byId("teacherAiChatTab").setAttribute("aria-selected", String(isAi));
 }
 
-function openChat(panel) {
-    chatWindow.classList.add("show");
-    setChatTab(panel);
+function toggleChat() {
+    const isOpen = chatWindow.classList.toggle("show");
+    byId("chatToggleBtn").setAttribute("aria-expanded", String(isOpen));
+    chatWindow.setAttribute("aria-hidden", String(!isOpen));
+    if (isOpen) setChatTab("global");
 }
 
-byId("chatToggleBtn").addEventListener("click", () => openChat("global"));
-byId("aiChatToggleBtn").addEventListener("click", () => openChat("ai"));
+byId("chatToggleBtn").addEventListener("click", toggleChat);
 byId("teacherGlobalChatTab").addEventListener("click", () => setChatTab("global"));
 byId("teacherAiChatTab").addEventListener("click", () => setChatTab("ai"));
-byId("closeChatBtn").addEventListener("click", () => chatWindow.classList.remove("show"));
+byId("closeChatBtn").addEventListener("click", toggleChat);
 
 function loadChat() {
     const chatQuery = query(collection(db, "chats"), orderBy("timestamp", "desc"), limit(100));

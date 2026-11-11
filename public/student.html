@@ -148,14 +148,13 @@
        FLOATING CHAT BUTTONS
        ═══════════════════════════════════════════════════════════ -->
   <div class="chat-launchers">
-      <button class="chat-fab" id="globalChatBtn" aria-label="Open shared student and teacher chat">💬</button>
-      <button class="chat-fab ai-chat-fab" id="aiChatBtn" aria-label="Open AI study buddy">🤖</button>
+      <button class="chat-fab" id="globalChatBtn" aria-label="Open chat and AI study buddy" aria-controls="globalChatPopup" aria-expanded="false">💬</button>
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════
         CHAT 
        ═══════════════════════════════════════════════════════════ -->
-  <div class="chat-window" id="globalChatPopup" aria-label="Shared student and teacher chat">
+  <div class="chat-window" id="globalChatPopup" aria-label="Shared student and teacher chat" aria-hidden="true">
     <div class="chat-header">
       <div>
         <h6 class="m-0 fw-bold">Community chat</h6>
@@ -178,39 +177,6 @@
       <iframe title="AI Study Buddy" src="https://chatbot-ai-study-buddy-uzi.streamlit.app/?embed=true" loading="lazy"></iframe>
     </div>
   </div>
-  <!-- Theme Switcher Button -->
-<div class="theme-switch-container">
-    <button class="theme-btn" onclick="toggleThemeMenu()">🎨</button>
-    <div class="theme-menu" id="themeMenu">
-        <div class="theme-option" onclick="setTheme('theme-ocean')">Ocean Blue</div>
-        <div class="theme-option" onclick="setTheme('theme-dark')">Midnight Dark</div>
-        <div class="theme-option" onclick="setTheme('theme-sunset')">Sunset Glow</div>
-        <div class="theme-option" onclick="setTheme('theme-forest')">Forest Green</div>
-        <div class="theme-option" onclick="setTheme('theme-royal')">Royal Purple</div>
-        <div class="theme-option" onclick="setTheme('theme-rose')">Rose Gold</div>
-    </div>
-</div>
-
-<script>
-    // Page load hone par purani theme check karo
-    document.addEventListener("DOMContentLoaded", () => {
-        const savedTheme = localStorage.getItem("site-theme");
-        if (savedTheme) {
-            document.body.className = savedTheme;
-        }
-    });
-
-    function toggleThemeMenu() {
-        document.getElementById("themeMenu").classList.toggle("show");
-    }
-
-    function setTheme(themeName) {
-        document.body.className = themeName;
-        localStorage.setItem("site-theme", themeName); // Theme save karo
-        document.getElementById("themeMenu").classList.remove("show");
-    }
-</script>
-
   <!-- ═══════════════════════════════════════════════════════════
        AI CHATBOT (Streamlit Iframe)
        ═══════════════════════════════════════════════════════════ -->

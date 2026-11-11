@@ -315,9 +315,11 @@ const chatWindow = byId("globalChatPopup");
 const globalChatBox = byId("globalChatBox");
 const globalChatInput = byId("globalChatInput");
 
-function openChat(panel) {
-    chatWindow.classList.add("show");
-    setChatTab(panel);
+function toggleChat() {
+    const isOpen = chatWindow.classList.toggle("show");
+    byId("globalChatBtn").setAttribute("aria-expanded", String(isOpen));
+    chatWindow.setAttribute("aria-hidden", String(!isOpen));
+    if (isOpen) setChatTab("global");
 }
 
 function setChatTab(panel) {
@@ -330,11 +332,10 @@ function setChatTab(panel) {
     byId("aiChatTab").setAttribute("aria-selected", String(isAi));
 }
 
-byId("globalChatBtn").addEventListener("click", () => openChat("global"));
-byId("aiChatBtn").addEventListener("click", () => openChat("ai"));
+byId("globalChatBtn").addEventListener("click", toggleChat);
 byId("globalChatTab").addEventListener("click", () => setChatTab("global"));
 byId("aiChatTab").addEventListener("click", () => setChatTab("ai"));
-byId("closeGlobalChat").addEventListener("click", () => chatWindow.classList.remove("show"));
+byId("closeGlobalChat").addEventListener("click", toggleChat);
 
 function loadGlobalChat() {
     const chatQuery = query(collection(db, "chats"), orderBy("timestamp", "desc"), limit(100));
