@@ -1,7 +1,7 @@
 import { auth, db, uploadToCloudinary } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import {
-    addDoc, collection, doc, getDoc, getDocs, onSnapshot, orderBy, query,
+    addDoc, collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query,
     serverTimestamp, where
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
@@ -337,19 +337,20 @@ byId("aiChatTab").addEventListener("click", () => setChatTab("ai"));
 byId("closeGlobalChat").addEventListener("click", () => chatWindow.classList.remove("show"));
 
 function loadGlobalChat() {
-    const chatQuery = query(collection(db, "chats"), orderBy("timestamp", "asc"));
+    const chatQuery = query(collection(db, "chats"), orderBy("timestamp", "desc"), limit(100));
     onSnapshot(chatQuery, (snapshot) => {
         if (snapshot.empty) {
             globalChatBox.innerHTML = '<div class="text-center text-muted mt-5 small">No messages yet. Say hello!</div>';
             return;
         }
-        globalChatBox.innerHTML = snapshot.docs.map((messageDoc) => {
+        globalChatBox.innerHTML = snapshot.docs.slice().reverse().map((messageDoc) => {
             const message = messageDoc.data();
             const ownMessage = message.senderId === auth.currentUser.uid;
             return `<div class="chat-message ${ownMessage ? "my-msg" : "other-msg"}">
               <span class="chat-sender"><strong>${escapeHtml(message.senderName || "User")}</strong>
-                (${escapeHtml(message.senderRole || "member")})</span>
+                <span class="chat-role">${escapeHtml(message.senderRole || "member")}</span></span>
               <div>${escapeHtml(message.message || "")}</div>
+              <time class="chat-time">${formatChatTime(message.timestamp)}</time>
             </div>`;
         }).join("");
         globalChatBox.scrollTop = globalChatBox.scrollHeight;
@@ -357,6 +358,13 @@ function loadGlobalChat() {
         console.error("Could not load class chat:", error);
         globalChatBox.innerHTML = '<div class="text-danger small">Chat could not be loaded.</div>';
     });
+}
+
+function formatChatTime(timestamp) {
+    return timestamp?.toDate ? timestamp.toDate().toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit"
+    }) : "Sending...";
 }
 
 async function sendGlobalChat() {

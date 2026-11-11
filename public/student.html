@@ -148,31 +148,34 @@
        FLOATING CHAT BUTTONS
        ═══════════════════════════════════════════════════════════ -->
   <div class="chat-launchers">
-      <button class="chat-fab" id="globalChatBtn" aria-label="Open chat">💬</button>
+      <button class="chat-fab" id="globalChatBtn" aria-label="Open shared student and teacher chat">💬</button>
       <button class="chat-fab ai-chat-fab" id="aiChatBtn" aria-label="Open AI study buddy">🤖</button>
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════
         CHAT 
        ═══════════════════════════════════════════════════════════ -->
-  <div class="chat-window" id="globalChatPopup" aria-label="Study chat">
+  <div class="chat-window" id="globalChatPopup" aria-label="Shared student and teacher chat">
     <div class="chat-header">
-      <h6 class="m-0 fw-bold">Study chat</h6>
+      <div>
+        <h6 class="m-0 fw-bold">Community chat</h6>
+        <span class="chat-subtitle">Students and teachers · one shared room</span>
+      </div>
       <button class="btn-close btn-close-white" id="closeGlobalChat" aria-label="Close chat"></button>
     </div>
     <div class="chat-tabs" role="tablist" aria-label="Chat options">
-      <button class="chat-tab active" id="globalChatTab" role="tab" aria-selected="true">Class chat</button>
-      <button class="chat-tab" id="aiChatTab" role="tab" aria-selected="false">AI Study Buddy</button>
+      <button class="chat-tab active" id="globalChatTab" role="tab" aria-controls="globalChatPanel" aria-selected="true">Community</button>
+      <button class="chat-tab" id="aiChatTab" role="tab" aria-controls="aiChatPanel" aria-selected="false">AI Study Buddy</button>
     </div>
-    <div class="chat-panel" id="globalChatPanel">
-      <div class="chat-body" id="globalChatBox"></div>
+    <div class="chat-panel" id="globalChatPanel" role="tabpanel" aria-labelledby="globalChatTab">
+      <div class="chat-body" id="globalChatBox" role="log" aria-live="polite" aria-label="Community messages"></div>
       <div class="chat-footer">
-        <input type="text" id="globalChatInput" class="form-control form-control-sm" placeholder="Type a message..." autocomplete="off" maxlength="2000">
+        <input type="text" id="globalChatInput" class="form-control form-control-sm" placeholder="Message everyone..." aria-label="Message everyone" autocomplete="off" maxlength="2000">
         <button id="sendGlobalChatBtn" class="btn btn-primary btn-sm px-3">Send</button>
       </div>
     </div>
-    <div class="chat-panel d-none" id="aiChatPanel">
-      <iframe title="AI Study Buddy" src="https://chatbot-ai-study-buddy-uzi.streamlit.app/?embed=true"></iframe>
+    <div class="chat-panel d-none" id="aiChatPanel" role="tabpanel" aria-labelledby="aiChatTab">
+      <iframe title="AI Study Buddy" src="https://chatbot-ai-study-buddy-uzi.streamlit.app/?embed=true" loading="lazy"></iframe>
     </div>
   </div>
   <!-- Theme Switcher Button -->

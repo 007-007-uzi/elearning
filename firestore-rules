@@ -107,13 +107,15 @@ service cloud.firestore {
     }
 
     match /chats/{messageId} {
-      allow read: if isLoggedIn();
-      allow create: if isLoggedIn()
+      allow read: if isStudent() || isTeacher();
+      allow create: if (isStudent() || isTeacher())
         && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.senderRole == getUserRole()
         && request.resource.data.message is string
         && request.resource.data.message.size() > 0
         && request.resource.data.message.size() <= 2000;
-      allow update, delete: if isAdmin() || (isLoggedIn() && resource.data.senderId == request.auth.uid);
+      allow update, delete: if isAdmin()
+        || ((isStudent() || isTeacher()) && resource.data.senderId == request.auth.uid);
     }
 
     match /lectures/{lectureId} {
