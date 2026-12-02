@@ -2,6 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ---------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------
     function isLoggedIn() {
       return request.auth != null
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -24,6 +27,13 @@ service cloud.firestore {
       return isLoggedIn() && getUserRole() == 'student';
     }
 
+    // The name shown in chat must be the name stored on the user profile,
+    // so nobody can post as somebody else.
+    function profileName() {
+      let name = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('displayName', '');
+      return name == '' ? 'User' : name;
+    }
+
     function ownsAssignment(assignmentId) {
       return exists(/databases/$(database)/documents/assignments/$(assignmentId))
         && get(/databases/$(database)/documents/assignments/$(assignmentId)).data.teacherId == request.auth.uid;
@@ -34,91 +44,210 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/subjects/$(subjectId)).data.teacherId == request.auth.uid;
     }
 
+    function isEnrolled(subjectId) {
+      return exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + subjectId));
+    }
+
+    // Number of questions in a quiz (old single-question quizzes count as 1).
+    function quizTotal(quizId) {
+      let quiz = get(/databases/$(database)/documents/quizzes/$(quizId)).data;
+      return ('questions' in quiz) ? quiz.questions.size() : 1;
+    }
+
+    // ---------------------------------------------------------------
+    // users
+    // ---------------------------------------------------------------
     match /users/{userId} {
       allow read: if isAdmin() || request.auth.uid == userId;
       allow write: if isAdmin();
     }
 
+    // ---------------------------------------------------------------
+    // subjects (the app's "courses")
+    // ---------------------------------------------------------------
     match /subjects/{subjectId} {
       allow read: if isLoggedIn();
-      allow create: if isTeacher() && request.resource.data.teacherId == request.auth.uid;
-      allow update, delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+      allow create: if isTeacher()
+        && request.resource.data.teacherId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120;
+      allow update: if isAdmin() || (isTeacher()
+        && resource.data.teacherId == request.auth.uid
+        && request.resource.data.teacherId == resource.data.teacherId);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
     }
 
-    match /courses/{courseId} {
-      allow read: if isLoggedIn();
-      allow create: if isAdmin() || (isTeacher() && request.resource.data.teacherId == request.auth.uid);
-      allow update, delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+    // ---------------------------------------------------------------
+    // enrollments: document id is "<studentUid>_<courseId>"
+    // ---------------------------------------------------------------
+    match /enrollments/{enrollmentId} {
+      allow create: if isStudent()
+        && request.resource.data.keys().hasOnly(['studentId', 'studentName', 'courseId', 'teacherId', 'enrolledAt'])
+        && request.resource.data.studentId == request.auth.uid
+        && enrollmentId == request.auth.uid + '_' + request.resource.data.courseId
+        && exists(/databases/$(database)/documents/subjects/$(request.resource.data.courseId))
+        && get(/databases/$(database)/documents/subjects/$(request.resource.data.courseId)).data.teacherId
+          == request.resource.data.teacherId
+        && request.resource.data.enrolledAt == request.time;
+      allow read: if isAdmin()
+        || (isTeacher() && resource.data.teacherId == request.auth.uid)
+        || (isStudent() && resource.data.studentId == request.auth.uid);
+      allow delete: if isAdmin()
+        || (isTeacher() && resource.data.teacherId == request.auth.uid)
+        || (isStudent() && resource.data.studentId == request.auth.uid);
     }
 
+    // ---------------------------------------------------------------
+    // assignments
+    // ---------------------------------------------------------------
     match /assignments/{assignmentId} {
       allow read: if isLoggedIn();
       allow create: if isAdmin() || (isTeacher()
         && request.resource.data.teacherId == request.auth.uid
         && ownsSubject(request.resource.data.courseId));
-      allow update, delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+      allow update: if isAdmin() || (isTeacher()
+        && resource.data.teacherId == request.auth.uid
+        && request.resource.data.teacherId == resource.data.teacherId);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
     }
 
+    // ---------------------------------------------------------------
+    // submissions: document id is "<assignmentId>_<studentUid>"
+    // (older documents with random ids are still readable/updatable)
+    // ---------------------------------------------------------------
     match /submissions/{submissionId} {
+      // A student can only create a brand new, ungraded submission for themselves.
+      // They can no longer choose their own grade.
       allow create: if isStudent()
+        && request.resource.data.keys().hasOnly(
+             ['assignmentId', 'studentId', 'studentName', 'teacherId', 'fileUrl', 'submittedAt', 'grade'])
         && request.resource.data.studentId == request.auth.uid
-        && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId));
-      allow read: if isAdmin() ||
-                   (isTeacher() && ownsAssignment(resource.data.assignmentId)) ||
-                   (isStudent() && resource.data.studentId == request.auth.uid);
-      allow update: if isAdmin() ||
-                    (isTeacher() && ownsAssignment(resource.data.assignmentId)
-                      && request.resource.data.studentId == resource.data.studentId
-                      && request.resource.data.assignmentId == resource.data.assignmentId
-                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['grade'])
-                      && (request.resource.data.grade is number || request.resource.data.grade is string));
+        && request.resource.data.grade == 'Pending'
+        && submissionId == request.resource.data.assignmentId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
+        && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.teacherId
+          == request.resource.data.teacherId
+        && request.resource.data.submittedAt == request.time;
+
+      allow read: if isAdmin()
+        || (isTeacher() && (resource.data.teacherId == request.auth.uid
+                            || ownsAssignment(resource.data.assignmentId)))
+        || (isStudent() && resource.data.studentId == request.auth.uid);
+
+      allow update: if isAdmin()
+        // teacher: grade + feedback only
+        || (isTeacher()
+            && (resource.data.teacherId == request.auth.uid
+                || ownsAssignment(resource.data.assignmentId))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['grade', 'feedback'])
+            && (request.resource.data.grade is number || request.resource.data.grade is string)
+            && (!('feedback' in request.resource.data)
+                || (request.resource.data.feedback is string && request.resource.data.feedback.size() <= 1000)))
+        // student: replace the file, but only while it is still ungraded
+        || (isStudent()
+            && resource.data.studentId == request.auth.uid
+            && resource.data.grade == 'Pending'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fileUrl', 'submittedAt'])
+            && request.resource.data.submittedAt == request.time);
     }
 
+    // ---------------------------------------------------------------
+    // quizzes
+    // NOTE: grading happens in the browser, so quiz answers are visible to
+    // students. Treat quizzes as practice unless you add server-side grading.
+    // ---------------------------------------------------------------
     match /quizzes/{quizId} {
       allow read: if isLoggedIn();
       allow create: if isAdmin() || (isTeacher()
         && request.resource.data.teacherId == request.auth.uid
-        && ownsSubject(request.resource.data.courseId));
-      allow update, delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+        && ownsSubject(request.resource.data.courseId)
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() > 0
+        && request.resource.data.questions.size() <= 100);
+      allow update: if isAdmin() || (isTeacher()
+        && resource.data.teacherId == request.auth.uid
+        && request.resource.data.teacherId == resource.data.teacherId);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
     }
 
+    // ---------------------------------------------------------------
+    // quizResults: document id is "<quizId>_<studentUid>" => one attempt each.
+    // Totals and percentage must be consistent with the quiz itself.
+    // ---------------------------------------------------------------
     match /quizResults/{resultId} {
       allow create: if isStudent()
+        && request.resource.data.keys().hasOnly(
+             ['quizId', 'quizTitle', 'courseId', 'teacherId', 'studentId', 'studentName',
+              'score', 'total', 'percentage', 'completedAt'])
         && request.resource.data.studentId == request.auth.uid
+        && resultId == request.resource.data.quizId + '_' + request.auth.uid
         && exists(/databases/$(database)/documents/quizzes/$(request.resource.data.quizId))
         && get(/databases/$(database)/documents/quizzes/$(request.resource.data.quizId)).data.teacherId
           == request.resource.data.teacherId
+        && request.resource.data.total == quizTotal(request.resource.data.quizId)
+        && request.resource.data.score is int
         && request.resource.data.score >= 0
         && request.resource.data.score <= request.resource.data.total
-        && request.resource.data.percentage >= 0
-        && request.resource.data.percentage <= 100;
+        && request.resource.data.percentage == math.round(request.resource.data.score * 100.0 / request.resource.data.total)
+        && request.resource.data.completedAt == request.time;
       allow read: if isAdmin()
         || (isTeacher() && resource.data.teacherId == request.auth.uid)
         || (isStudent() && resource.data.studentId == request.auth.uid);
       allow update, delete: if isAdmin();
     }
 
+    // ---------------------------------------------------------------
+    // resources
+    // ---------------------------------------------------------------
     match /resources/{resourceId} {
       allow read: if isLoggedIn();
       allow create: if isTeacher()
         && request.resource.data.teacherId == request.auth.uid
         && ownsSubject(request.resource.data.courseId);
-      allow update, delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+      allow update: if isAdmin() || (isTeacher()
+        && resource.data.teacherId == request.auth.uid
+        && request.resource.data.teacherId == resource.data.teacherId);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
     }
 
+    // ---------------------------------------------------------------
+    // lectures: teachers can only add lectures to their own courses
+    // ---------------------------------------------------------------
+    match /lectures/{lectureId} {
+      allow read: if isLoggedIn();
+      allow create: if isTeacher()
+        && request.resource.data.teacherId == request.auth.uid
+        && ownsSubject(request.resource.data.courseId);
+      allow update: if isAdmin() || (isTeacher()
+        && resource.data.teacherId == request.auth.uid
+        && request.resource.data.teacherId == resource.data.teacherId);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+    }
+
+    // ---------------------------------------------------------------
+    // chats: courseId is "general" or the id of a course.
+    // Name and role are checked against the real profile (no spoofing),
+    // messages cannot be edited afterwards.
+    // ---------------------------------------------------------------
     match /chats/{messageId} {
       allow read: if isLoggedIn();
       allow create: if isLoggedIn()
+        && request.resource.data.keys().hasOnly(
+             ['senderId', 'senderName', 'senderRole', 'message', 'timestamp', 'courseId'])
         && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.senderRole == getUserRole()
+        && request.resource.data.senderName == profileName()
         && request.resource.data.message is string
         && request.resource.data.message.size() > 0
-        && request.resource.data.message.size() <= 2000;
-      allow update, delete: if isAdmin() || (isLoggedIn() && resource.data.senderId == request.auth.uid);
-    }
-
-    match /lectures/{lectureId} {
-      allow read: if isLoggedIn();
-      allow write: if isTeacher() || isAdmin();
+        && request.resource.data.message.size() <= 2000
+        && request.resource.data.timestamp == request.time
+        && request.resource.data.courseId is string
+        && (request.resource.data.courseId == 'general'
+            || isAdmin()
+            || ownsSubject(request.resource.data.courseId)
+            || isEnrolled(request.resource.data.courseId));
+      allow delete: if isAdmin() || (isLoggedIn() && resource.data.senderId == request.auth.uid);
     }
   }
 }

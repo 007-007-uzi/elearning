@@ -1,75 +1,127 @@
 import { auth, db } from "./firebase-config.js";
-import { signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+import {
+    onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut
+} from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
 const form = document.getElementById("loginForm");
 const message = document.getElementById("message");
+const loginBtn = document.getElementById("loginBtn");
+const emailInput = document.getElementById("email");
+const passwordInput = document.getElementById("password");
+const forgotBtn = document.getElementById("forgotPasswordBtn");
+const passwordToggle = document.getElementById("passwordToggle");
 
-form.addEventListener("submit", async function (event) {
-  event.preventDefault();
+const ROLE_PAGES = { student: "student.html", teacher: "teacher.html", admin: "admin.html" };
 
-  const email = document.getElementById("email").value;
-  const password = document.getElementById("password").value;
-  const selectedRole = document.getElementById("role").value;
+let signingIn = false;
 
-  message.classList.remove("d-none", "alert-danger", "alert-success");
-  message.textContent = "Logging in...";
+function showMessage(type, text) {
+    message.className = `alert alert-${type}`;
+    message.textContent = text;
+}
 
-  if (email === "" || password.length < 6) {
-    message.classList.add("alert-danger");
-    message.textContent = "Please enter your email and a password of at least 6 characters.";
-    return;
-  }
+function setLoading(loading) {
+    loginBtn.disabled = loading;
+    loginBtn.textContent = loading ? "Signing in..." : "Sign in";
+}
 
-  try {
-    // 1. Firebase Auth se login
-    const userCredential = await signInWithEmailAndPassword(auth, email, password);
-    const user = userCredential.user;
-
-    // 2. Firestore se role check
-    const userDocRef = doc(db, "users", user.uid);
-    const userDocSnap = await getDoc(userDocRef);
-
-    if (userDocSnap.exists()) {
-      const userData = userDocSnap.data();
-      const actualRole = userData.role;
-
-      if (userData.disabled === true) {
+// Reads the stored profile and sends the person to the right dashboard.
+// Returns false (after signing out) when the account cannot be used.
+async function routeUser(user) {
+    const snapshot = await getDoc(doc(db, "users", user.uid));
+    if (!snapshot.exists()) {
         await signOut(auth);
-        message.classList.add("alert-danger");
-        message.textContent = "This account is disabled. Contact an administrator.";
-        return;
-      }
-
-      if (actualRole !== selectedRole) {
+        showMessage("danger", "Your account has no profile yet. Contact an administrator.");
+        return false;
+    }
+    const profile = snapshot.data();
+    if (profile.disabled === true) {
         await signOut(auth);
-        message.classList.add("alert-danger");
-        message.textContent = `Access Denied! You are registered as a ${actualRole}. Please select the correct role.`;
+        showMessage("danger", "This account is disabled. Contact an administrator.");
+        return false;
+    }
+    const page = ROLE_PAGES[profile.role];
+    if (!page) {
+        await signOut(auth);
+        showMessage("danger", "Your account has an unknown role. Contact an administrator.");
+        return false;
+    }
+    showMessage("success", "Signed in. Redirecting...");
+    window.location.href = page;
+    return true;
+}
+
+// Already signed in? Skip the form.
+onAuthStateChanged(auth, async (user) => {
+    if (!user || signingIn) return;
+    try {
+        await routeUser(user);
+    } catch (error) {
+        console.error("Could not restore session:", error);
+    }
+});
+
+form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+
+    if (!email || password.length < 6) {
+        showMessage("danger", "Enter your email and a password of at least 6 characters.");
         return;
-      }
-
-      message.classList.add("alert-success");
-      message.textContent = "Login successful! Redirecting...";
-      
-      setTimeout(() => {
-        window.location.href = actualRole + ".html"; 
-      }, 1000);
-
-    } else {
-      await signOut(auth);
-      message.classList.add("alert-danger");
-      message.textContent = "User data not found in database.";
     }
 
-  } catch (error) {
-    if (auth.currentUser) {
-      await signOut(auth);
+    signingIn = true;
+    setLoading(true);
+    message.className = "alert d-none";
+
+    try {
+        const { user } = await signInWithEmailAndPassword(auth, email, password);
+        const routed = await routeUser(user);
+        if (!routed) setLoading(false);
+    } catch (error) {
+        if (auth.currentUser) await signOut(auth);
+        const invalid = ["auth/user-not-found", "auth/wrong-password", "auth/invalid-credential", "auth/invalid-email"];
+        if (invalid.includes(error.code)) {
+            showMessage("danger", "Invalid email or password.");
+        } else if (error.code === "auth/too-many-requests") {
+            showMessage("warning", "Too many attempts. Wait a few minutes or reset your password.");
+        } else if (error.code === "auth/network-request-failed") {
+            showMessage("warning", "Network problem. Check your connection and try again.");
+        } else {
+            showMessage("danger", "Could not sign in. Please try again.");
+            console.error("Sign-in error:", error);
+        }
+        setLoading(false);
+    } finally {
+        signingIn = false;
     }
-    message.classList.add("alert-danger");
-    if (error.code === "auth/user-not-found" || error.code === "auth/wrong-password" || error.code === "auth/invalid-credential") {
-      message.textContent = "Invalid email or password.";
-    } else {
-      message.textContent = "Error: " + error.message;
+});
+
+forgotBtn.addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) {
+        showMessage("warning", "Type your email above first, then press \"Forgot password?\".");
+        emailInput.focus();
+        return;
     }
-  }
+    forgotBtn.disabled = true;
+    try {
+        await sendPasswordResetEmail(auth, email);
+    } catch (error) {
+        console.warn("Password reset error:", error.code);
+    } finally {
+        // Same answer whether or not the account exists, so emails cannot be probed.
+        showMessage("success", "If an account exists for that email, a reset link is on its way.");
+        forgotBtn.disabled = false;
+    }
+});
+
+passwordToggle.addEventListener("click", () => {
+    const show = passwordInput.type === "password";
+    passwordInput.type = show ? "text" : "password";
+    passwordToggle.setAttribute("aria-pressed", String(show));
+    passwordToggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    passwordToggle.firstElementChild.className = show ? "bi bi-eye-slash" : "bi bi-eye";
 });

@@ -4,288 +4,349 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Teacher Dashboard</title>
-
-  <!-- Bootstrap 5 styles -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0F766E">
+  <link rel="icon" type="image/png" href="icons/favicon.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <!-- Our own styles -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#mainContent">Skip to content</a>
 
-  <!-- Top navigation bar -->
   <nav class="navbar navbar-dark bg-primary px-3">
-    <span class="navbar-brand mb-0 h1">E-Learning Platform</span>
+    <span class="navbar-brand mb-0 h1"><span class="brand-mark brand-mark-sm" aria-hidden="true">E</span>E-Learning Platform</span>
     <div class="d-flex align-items-center">
       <span class="text-white me-3" id="teacherName">Teacher</span>
-      <a href="index.html" class="btn btn-light btn-sm" id="logoutBtn">Logout</a>
+      <button type="button" class="btn btn-light btn-sm" id="logoutBtn">Logout</button>
     </div>
   </nav>
 
-  <div class="container my-4">
-    <h3 id="welcomeText">Welcome, Teacher</h3>
+  <main class="container my-4" id="mainContent">
+    <header class="page-header">
+      <h3 id="welcomeText">Welcome, Teacher</h3>
+      <p class="page-subtitle">Manage your courses, grade work and keep an eye on progress.</p>
+    </header>
 
-    <!-- Add New Course: form for creating a course -->
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5 class="card-title">Add New Course</h5>
+    <ul class="nav nav-pills dash-tabs" role="tablist" aria-label="Dashboard sections">
+      <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-overview" type="button" role="tab" aria-selected="true"><i class="bi bi-grid-1x2-fill" aria-hidden="true"></i> Overview</button></li>
+      <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-courses" type="button" role="tab" aria-selected="false"><i class="bi bi-journal-bookmark-fill" aria-hidden="true"></i> Courses</button></li>
+      <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-assignments" type="button" role="tab" aria-selected="false"><i class="bi bi-clipboard-check-fill" aria-hidden="true"></i> Assignments <span class="badge rounded-pill tab-badge d-none" id="gradingBadge">0</span></button></li>
+      <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-quizzes" type="button" role="tab" aria-selected="false"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> Quizzes</button></li>
+      <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-content" type="button" role="tab" aria-selected="false"><i class="bi bi-collection-play-fill" aria-hidden="true"></i> Lectures &amp; resources</button></li>
+      <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-results" type="button" role="tab" aria-selected="false"><i class="bi bi-bar-chart-fill" aria-hidden="true"></i> Results</button></li>
+    </ul>
 
-        <form id="courseForm">
-          <div class="mb-3">
-            <label for="courseTitle" class="form-label">Course Title</label>
-            <input type="text" class="form-control" id="courseTitle">
-          </div>
-          <div class="mb-3">
-            <label for="courseDescription" class="form-label">Description</label>
-            <textarea class="form-control" id="courseDescription" rows="3"></textarea>
-          </div>
-          <button type="submit" class="btn btn-primary" id="addCourseBtn">Add Course</button>
-        </form>
+    <div class="tab-content">
 
-      </div>
-    </div>
-    <!-- My Courses: list of courses created by this teacher -->
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5 class="card-title">My Courses</h5>
-
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Description</th>
-              <th>Students</th>
-            </tr>
-          </thead>
-          <!-- The row below is a sample; real data will replace it later -->
-          <tbody id="courseTableBody">
-            <tr>
-              <td>Sample Course</td>
-              <td>Sample description</td>
-              <td>0</td>
-            </tr>
-          </tbody>
-        </table>
-
-      </div>
-    </div>
-        <!-- Add Assignment: form for posting a new assignment to a course -->
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5 class="card-title">Add Assignment</h5>
-
-        <form id="assignmentForm">
-
-          <!-- Which course the assignment belongs to -->
-          <div class="mb-3">
-            <label for="assignmentCourse" class="form-label">Course</label>
-            <select class="form-select" id="assignmentCourse">
-              <option>Sample Course</option>
-            </select>
-          </div>
-
-          <div class="mb-3">
-            <label for="assignmentTitle" class="form-label">Assignment Title</label>
-            <input type="text" class="form-control" id="assignmentTitle">
-          </div>
-
-          <div class="mb-3">
-            <label for="assignmentDescription" class="form-label">Description</label>
-            <textarea class="form-control" id="assignmentDescription" rows="3"></textarea>
-          </div>
-
-          <div class="mb-3">
-            <label for="assignmentDueDate" class="form-label">Due Date</label>
-            <input type="date" class="form-control" id="assignmentDueDate">
-          </div>
-          <div class="mb-3">
-            <label for="assignmentFile" class="form-label">Upload Assignment File (PDF/Image)</label>
-            <input type="file" class="form-control" id="assignmentFile">
-          </div>
-
-          <button type="submit" class="btn btn-primary" id="addAssignmentBtn">Add Assignment</button>
-        </form>
-
-      </div>
-    </div>
-        <!-- Student Submissions: files uploaded by students for assignments -->
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5 class="card-title">Student Submissions</h5>
-
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Student</th>
-              <th>Assignment</th>
-              <th>File</th>
-              <th>Marks</th>
-            </tr>
-          </thead>
-          <!-- The row below is a sample; real data will replace it later -->
-          <tbody id="submissionTableBody">
-            <tr>
-              <td>Sample Student</td>
-              <td>Sample Assignment</td>
-              <td><a href="#">View file</a></td>
-              <td>
-                <input type="number" class="form-control form-control-sm" placeholder="Marks">
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-      </div>
-    </div>
-        <!-- Add Quiz -->
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5 class="card-title">Add Quiz</h5>
-
-        <form id="quizForm">
-
-          <!-- Which course the quiz belongs to -->
-          <div class="mb-3">
-            <label for="quizCourse" class="form-label">Course</label>
-            <select class="form-select" id="quizCourse">
-              <option>Sample Course</option>
-            </select>
-          </div>
-
-          <div class="mb-3">
-            <label for="quizTitle" class="form-label">Quiz Title</label>
-            <input type="text" class="form-control" id="quizTitle" required>
-          </div>
-
-          <div id="quizQuestions">
-            <fieldset class="quiz-question-editor">
-              <legend>Question 1</legend>
-              <label class="form-label">Question</label>
-              <input type="text" class="form-control mb-3" data-field="question" required>
-              <div class="row">
-                <div class="col-md-6 mb-3"><label class="form-label">Option A</label><input type="text" class="form-control" data-option="A" required></div>
-                <div class="col-md-6 mb-3"><label class="form-label">Option B</label><input type="text" class="form-control" data-option="B" required></div>
-                <div class="col-md-6 mb-3"><label class="form-label">Option C</label><input type="text" class="form-control" data-option="C" required></div>
-                <div class="col-md-6 mb-3"><label class="form-label">Option D</label><input type="text" class="form-control" data-option="D" required></div>
-              </div>
-              <label class="form-label">Correct answer</label>
-              <select class="form-select" data-field="correctAnswer" required>
-                <option value="A">Option A</option><option value="B">Option B</option>
-                <option value="C">Option C</option><option value="D">Option D</option>
-              </select>
-            </fieldset>
-          </div>
-          <div class="d-flex flex-wrap gap-2 mt-3">
-            <button type="button" class="btn btn-outline-primary" id="addQuestionBtn">Add another question</button>
-          <button type="submit" class="btn btn-primary" id="addQuizBtn">Add Quiz</button>
-          </div>
-        </form>
-
-      </div>
-    </div>
-
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5 class="card-title">Add course resource</h5>
-        <form id="resourceForm">
-          <div class="mb-3">
-            <label for="resourceCourse" class="form-label">Course</label>
-            <select class="form-select" id="resourceCourse" required></select>
-          </div>
-          <div class="mb-3">
-            <label for="resourceTitle" class="form-label">Resource title</label>
-            <input type="text" class="form-control" id="resourceTitle" required>
-          </div>
-          <div class="mb-3">
-            <label for="resourceUrl" class="form-label">External URL (YouTube, website, etc.)</label>
-            <input type="url" class="form-control" id="resourceUrl" placeholder="https://..." pattern="https?://.+" >
-          </div>
-          <div class="mb-3">
-            <label for="resourceFile" class="form-label">Or upload a file</label>
-            <input type="file" class="form-control" id="resourceFile">
-          </div>
-          <button type="submit" class="btn btn-primary" id="addResourceBtn">Add resource</button>
-        </form>
-      </div>
-    </div>
-
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5 class="card-title">Quiz progress and results</h5>
-        <div class="progress-chart-wrap"><canvas id="teacherProgressChart" aria-label="Average quiz scores chart"></canvas></div>
-        <div class="table-responsive mt-4">
-          <table class="table">
-            <thead><tr><th>Student</th><th>Quiz</th><th>Score</th><th>Result</th><th>Date</th></tr></thead>
-            <tbody id="quizResultsBody"><tr><td colspan="5" class="text-muted">No quiz results yet.</td></tr></tbody>
-          </table>
+      <!-- OVERVIEW -->
+      <section class="tab-pane fade show active" id="tab-overview" role="tabpanel" tabindex="0">
+        <div class="row g-3 mb-2">
+          <div class="col-6 col-lg-3"><div class="stat-card"><i class="bi bi-journal-bookmark-fill stat-icon" aria-hidden="true"></i><div class="stat-value" id="statCourses">0</div><div class="stat-label">My courses</div></div></div>
+          <div class="col-6 col-lg-3"><div class="stat-card stat-blue"><i class="bi bi-people-fill stat-icon" aria-hidden="true"></i><div class="stat-value" id="statStudents">0</div><div class="stat-label">Enrolled students</div></div></div>
+          <div class="col-6 col-lg-3"><div class="stat-card stat-amber"><i class="bi bi-pencil-square stat-icon" aria-hidden="true"></i><div class="stat-value" id="statToGrade">0</div><div class="stat-label">Waiting for grading</div></div></div>
+          <div class="col-6 col-lg-3"><div class="stat-card stat-green"><i class="bi bi-trophy-fill stat-icon" aria-hidden="true"></i><div class="stat-value" id="statAverage">--</div><div class="stat-label">Class quiz average</div></div></div>
         </div>
-      </div>
+        <div class="card mt-3"><div class="card-body">
+          <h5 class="card-title"><i class="bi bi-inbox" aria-hidden="true"></i> Needs grading</h5>
+          <div id="needsGradingList"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
+        </div></div>
+      </section>
+
+      <!-- COURSES -->
+      <section class="tab-pane fade" id="tab-courses" role="tabpanel" tabindex="0">
+        <div class="card"><div class="card-body">
+          <h5 class="card-title">Add new course</h5>
+          <form id="courseForm">
+            <div class="row g-3">
+              <div class="col-md-8">
+                <label for="courseTitle" class="form-label">Course title</label>
+                <input type="text" class="form-control" id="courseTitle" required maxlength="120">
+              </div>
+              <div class="col-md-4">
+                <label for="courseCode" class="form-label">Course code</label>
+                <input type="text" class="form-control" id="courseCode" maxlength="20" placeholder="e.g. CS101">
+              </div>
+              <div class="col-12">
+                <label for="courseDescription" class="form-label">Description</label>
+                <textarea class="form-control" id="courseDescription" rows="3"></textarea>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary mt-3" id="addCourseBtn">Add Course</button>
+          </form>
+        </div></div>
+
+        <div class="card mt-4"><div class="card-body">
+          <h5 class="card-title">My courses</h5>
+          <div class="table-responsive">
+            <table class="table">
+              <thead><tr><th>Code</th><th>Title</th><th>Description</th><th>Students</th><th class="text-end">Actions</th></tr></thead>
+              <tbody id="courseTableBody"><tr><td colspan="5" class="text-muted">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div></div>
+      </section>
+
+      <!-- ASSIGNMENTS -->
+      <section class="tab-pane fade" id="tab-assignments" role="tabpanel" tabindex="0">
+        <div class="card"><div class="card-body">
+          <h5 class="card-title">Add assignment</h5>
+          <form id="assignmentForm">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="assignmentCourse" class="form-label">Course</label>
+                <select class="form-select" id="assignmentCourse" required></select>
+              </div>
+              <div class="col-md-6">
+                <label for="assignmentTitle" class="form-label">Assignment title</label>
+                <input type="text" class="form-control" id="assignmentTitle" required maxlength="150">
+              </div>
+              <div class="col-12">
+                <label for="assignmentDescription" class="form-label">Description</label>
+                <textarea class="form-control" id="assignmentDescription" rows="3"></textarea>
+              </div>
+              <div class="col-md-4">
+                <label for="assignmentDueDate" class="form-label">Due date</label>
+                <input type="date" class="form-control" id="assignmentDueDate">
+              </div>
+              <div class="col-md-4">
+                <label for="assignmentMaxMarks" class="form-label">Maximum marks</label>
+                <input type="number" class="form-control" id="assignmentMaxMarks" min="1" max="1000" value="100" required>
+              </div>
+              <div class="col-md-4">
+                <label for="assignmentFile" class="form-label">Brief / file (optional)</label>
+                <input type="file" class="form-control" id="assignmentFile">
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary mt-3" id="addAssignmentBtn">Add Assignment</button>
+          </form>
+        </div></div>
+
+        <div class="card mt-4"><div class="card-body">
+          <h5 class="card-title">My assignments</h5>
+          <div class="table-responsive">
+            <table class="table">
+              <thead><tr><th>Title</th><th>Course</th><th>Due</th><th>Marks</th><th class="text-end">Actions</th></tr></thead>
+              <tbody id="assignmentTableBody"><tr><td colspan="5" class="text-muted">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div></div>
+
+        <div class="card mt-4"><div class="card-body">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h5 class="card-title mb-0">Student submissions</h5>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="onlyUngraded">
+              <label class="form-check-label" for="onlyUngraded">Only show ungraded</label>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table">
+              <thead><tr><th>Student</th><th>Assignment</th><th>File</th><th>Submitted</th><th>Marks &amp; feedback</th></tr></thead>
+              <tbody id="submissionTableBody"><tr><td colspan="5" class="text-muted">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div></div>
+      </section>
+
+      <!-- QUIZZES -->
+      <section class="tab-pane fade" id="tab-quizzes" role="tabpanel" tabindex="0">
+        <div class="card"><div class="card-body">
+          <h5 class="card-title">Add quiz</h5>
+          <form id="quizForm">
+            <div class="row g-3 mb-3">
+              <div class="col-md-5">
+                <label for="quizCourse" class="form-label">Course</label>
+                <select class="form-select" id="quizCourse" required></select>
+              </div>
+              <div class="col-md-7">
+                <label for="quizTitle" class="form-label">Quiz title</label>
+                <input type="text" class="form-control" id="quizTitle" required maxlength="150">
+              </div>
+            </div>
+            <div id="quizQuestions"></div>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+              <button type="button" class="btn btn-outline-primary" id="addQuestionBtn"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add another question</button>
+              <button type="submit" class="btn btn-primary" id="addQuizBtn">Add Quiz</button>
+            </div>
+          </form>
+        </div></div>
+
+        <div class="card mt-4"><div class="card-body">
+          <h5 class="card-title">My quizzes</h5>
+          <div class="table-responsive">
+            <table class="table">
+              <thead><tr><th>Title</th><th>Course</th><th>Questions</th><th>Attempts</th><th class="text-end">Actions</th></tr></thead>
+              <tbody id="quizTableBody"><tr><td colspan="5" class="text-muted">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div></div>
+      </section>
+
+      <!-- LECTURES AND RESOURCES -->
+      <section class="tab-pane fade" id="tab-content" role="tabpanel" tabindex="0">
+        <div class="row g-4">
+          <div class="col-lg-6">
+            <div class="card h-100"><div class="card-body">
+              <h5 class="card-title">Add video lecture</h5>
+              <form id="lectureForm">
+                <div class="mb-3">
+                  <label for="lectureCourse" class="form-label">Course</label>
+                  <select class="form-select" id="lectureCourse" required></select>
+                </div>
+                <div class="mb-3">
+                  <label for="lectureTitle" class="form-label">Lecture title</label>
+                  <input type="text" class="form-control" id="lectureTitle" required maxlength="150">
+                </div>
+                <div class="mb-3">
+                  <label for="lectureUrl" class="form-label">YouTube (or video) link</label>
+                  <input type="url" class="form-control" id="lectureUrl" required placeholder="https://www.youtube.com/watch?v=...">
+                </div>
+                <button type="submit" class="btn btn-primary" id="addLectureBtn">Add lecture</button>
+              </form>
+            </div></div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card h-100"><div class="card-body">
+              <h5 class="card-title">Add course resource</h5>
+              <form id="resourceForm">
+                <div class="mb-3">
+                  <label for="resourceCourse" class="form-label">Course</label>
+                  <select class="form-select" id="resourceCourse" required></select>
+                </div>
+                <div class="mb-3">
+                  <label for="resourceTitle" class="form-label">Resource title</label>
+                  <input type="text" class="form-control" id="resourceTitle" required maxlength="150">
+                </div>
+                <div class="mb-3">
+                  <label for="resourceUrl" class="form-label">External URL</label>
+                  <input type="url" class="form-control" id="resourceUrl" placeholder="https://...">
+                </div>
+                <div class="mb-3">
+                  <label for="resourceFile" class="form-label">Or upload a file</label>
+                  <input type="file" class="form-control" id="resourceFile">
+                </div>
+                <button type="submit" class="btn btn-primary" id="addResourceBtn">Add resource</button>
+              </form>
+            </div></div>
+          </div>
+        </div>
+
+        <div class="card mt-4"><div class="card-body">
+          <h5 class="card-title">Published lectures and resources</h5>
+          <div class="table-responsive">
+            <table class="table">
+              <thead><tr><th>Type</th><th>Title</th><th>Course</th><th class="text-end">Actions</th></tr></thead>
+              <tbody id="contentTableBody"><tr><td colspan="4" class="text-muted">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div></div>
+      </section>
+
+      <!-- RESULTS -->
+      <section class="tab-pane fade" id="tab-results" role="tabpanel" tabindex="0">
+        <div class="card"><div class="card-body">
+          <h5 class="card-title">Average quiz score</h5>
+          <div class="progress-chart-wrap"><canvas id="teacherProgressChart" role="img" aria-label="Bar chart of the average score for each quiz"></canvas></div>
+        </div></div>
+        <div class="card mt-4"><div class="card-body">
+          <h5 class="card-title">Quiz results</h5>
+          <div class="table-responsive">
+            <table class="table">
+              <thead><tr><th>Student</th><th>Quiz</th><th>Score</th><th>Result</th><th>Date</th></tr></thead>
+              <tbody id="quizResultsBody"><tr><td colspan="5" class="text-muted">No quiz results yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div></div>
+      </section>
     </div>
-  </div>
-     <!-- ═══ FLOATING CHAT WIDGET ═══ -->
-  
-  <!-- Chat Button -->
-  <div class="chat-launchers">
-    <button class="chat-fab" id="chatToggleBtn" aria-label="Open class chat">💬</button>
-    <button class="chat-fab ai-chat-fab" id="aiChatToggleBtn" aria-label="Open AI study buddy">🤖</button>
+  </main>
+
+  <!-- Edit course -->
+  <div class="modal fade" id="editCourseModal" tabindex="-1" aria-labelledby="editCourseTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <form id="editCourseForm">
+        <div class="modal-header"><h5 class="modal-title" id="editCourseTitle">Edit course</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+          <div class="mb-3"><label for="editCourseName" class="form-label">Title</label>
+            <input type="text" class="form-control" id="editCourseName" required maxlength="120"></div>
+          <div class="mb-3"><label for="editCourseCode" class="form-label">Code</label>
+            <input type="text" class="form-control" id="editCourseCode" maxlength="20"></div>
+          <div class="mb-1"><label for="editCourseDesc" class="form-label">Description</label>
+            <textarea class="form-control" id="editCourseDesc" rows="3"></textarea></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveCourseBtn">Save changes</button>
+        </div>
+      </form>
+    </div></div>
   </div>
 
-  <!-- Chat Popup Window -->
-  <div class="chat-window" id="chatPopup">
-    
+  <!-- Edit assignment -->
+  <div class="modal fade" id="editAssignmentModal" tabindex="-1" aria-labelledby="editAssignmentTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <form id="editAssignmentForm">
+        <div class="modal-header"><h5 class="modal-title" id="editAssignmentTitle">Edit assignment</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+          <div class="mb-3"><label for="editAssignmentName" class="form-label">Title</label>
+            <input type="text" class="form-control" id="editAssignmentName" required maxlength="150"></div>
+          <div class="mb-3"><label for="editAssignmentDesc" class="form-label">Description</label>
+            <textarea class="form-control" id="editAssignmentDesc" rows="3"></textarea></div>
+          <div class="row g-3">
+            <div class="col-6"><label for="editAssignmentDue" class="form-label">Due date</label>
+              <input type="date" class="form-control" id="editAssignmentDue"></div>
+            <div class="col-6"><label for="editAssignmentMax" class="form-label">Maximum marks</label>
+              <input type="number" class="form-control" id="editAssignmentMax" min="1" max="1000" required></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveAssignmentBtn">Save changes</button>
+        </div>
+      </form>
+    </div></div>
+  </div>
+
+  <!-- Chat -->
+  <div class="chat-launchers">
+    <button type="button" class="chat-fab" id="chatToggleBtn" aria-label="Open course chat"><i class="bi bi-chat-dots-fill" aria-hidden="true"></i></button>
+    <button type="button" class="chat-fab ai-chat-fab" id="aiChatToggleBtn" aria-label="Open AI study buddy"><i class="bi bi-robot" aria-hidden="true"></i></button>
+  </div>
+
+  <div class="chat-window" id="chatPopup" role="dialog" aria-label="Study chat">
     <div class="chat-header">
       <h6 class="m-0 fw-bold">Study chat</h6>
-      <button id="closeChatBtn" class="btn-close btn-close-white" aria-label="Close"></button>
+      <button type="button" id="closeChatBtn" class="btn-close btn-close-white" aria-label="Close chat"></button>
     </div>
     <div class="chat-tabs" role="tablist" aria-label="Chat options">
-      <button class="chat-tab active" id="teacherGlobalChatTab" role="tab" aria-selected="true">Class chat</button>
-      <button class="chat-tab" id="teacherAiChatTab" role="tab" aria-selected="false">AI Study Buddy</button>
+      <button type="button" class="chat-tab active" id="teacherGlobalChatTab" role="tab" aria-selected="true">Course chat</button>
+      <button type="button" class="chat-tab" id="teacherAiChatTab" role="tab" aria-selected="false">AI Study Buddy</button>
     </div>
     <div class="chat-panel" id="teacherGlobalChatPanel">
-      <div class="chat-body" id="chatBox"><div class="text-center text-muted mt-5 small">Loading messages...</div></div>
+      <div class="chat-room-bar">
+        <label for="chatRoomSelect" class="visually-hidden">Chat room</label>
+        <select id="chatRoomSelect" class="form-select form-select-sm"></select>
+      </div>
+      <div class="chat-body" id="chatBox"></div>
       <div class="chat-footer">
-        <input type="text" id="chatInput" class="form-control form-control-sm" placeholder="Type a message..." autocomplete="off" maxlength="2000">
-        <button id="sendChatBtn" class="btn btn-primary btn-sm px-3">Send</button>
+        <input type="text" id="chatInput" class="form-control form-control-sm" placeholder="Type a message..." autocomplete="off" maxlength="2000" aria-label="Message">
+        <button type="button" id="sendChatBtn" class="btn btn-primary btn-sm px-3">Send</button>
       </div>
     </div>
     <div class="chat-panel d-none" id="teacherAiChatPanel">
-      <iframe title="AI Study Buddy" src="https://chatbot-ai-study-buddy-uzi.streamlit.app/?embed=true"></iframe>
+      <div class="ai-loading" id="aiLoading"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Waking up your study buddy&hellip;</div>
+      <iframe title="AI Study Buddy" data-src="https://chatbot-ai-study-buddy-uzi.streamlit.app/?embed=true" loading="lazy"></iframe>
+      <a class="ai-fallback" href="https://chatbot-ai-study-buddy-uzi.streamlit.app/" target="_blank" rel="noopener noreferrer">Not loading? Open in a new tab</a>
     </div>
-    
   </div>
- <!-- Theme Switcher Button -->
-<div class="theme-switch-container">
-    <button class="theme-btn" onclick="toggleThemeMenu()">🎨</button>
-    <div class="theme-menu" id="themeMenu">
-        <div class="theme-option" onclick="setTheme('theme-ocean')">Ocean Blue</div>
-        <div class="theme-option" onclick="setTheme('theme-dark')">Midnight Dark</div>
-        <div class="theme-option" onclick="setTheme('theme-sunset')">Sunset Glow</div>
-        <div class="theme-option" onclick="setTheme('theme-forest')">Forest Green</div>
-        <div class="theme-option" onclick="setTheme('theme-royal')">Royal Purple</div>
-        <div class="theme-option" onclick="setTheme('theme-rose')">Rose Gold</div>
-    </div>
-</div>
 
-<script>
-    // Page load hone par purani theme check karo
-    document.addEventListener("DOMContentLoaded", () => {
-        const savedTheme = localStorage.getItem("site-theme");
-        if (savedTheme) {
-            document.body.className = savedTheme;
-        }
-    });
-
-    function toggleThemeMenu() {
-        document.getElementById("themeMenu").classList.toggle("show");
-    }
-
-    function setTheme(themeName) {
-        document.body.className = themeName;
-        localStorage.setItem("site-theme", themeName); // Theme save karo
-        document.getElementById("themeMenu").classList.remove("show");
-    }
-</script>
- <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
- <script type="module" src="teacher.js"></script>
-   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="ui.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module" src="teacher.js"></script>
 </body>
 </html>

@@ -1,161 +1,204 @@
 import { auth, db, firebaseConfig } from "./firebase-config.js";
 import {
-    createUserWithEmailAndPassword, deleteUser, getAuth, onAuthStateChanged, signOut
+    createUserWithEmailAndPassword, deleteUser, getAuth, sendPasswordResetEmail, signOut
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import { getApps, initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
 import {
-    collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc
+    collection, doc, getDocs, serverTimestamp, setDoc, updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+import {
+    cascadeDeleteCourse, emptyState, escapeHtml, initTabs, requireRole, setBusy, toast, wireLogout
+} from "./common.js";
 
-// DOM Elements
-const adminName = document.getElementById("adminName");
-const welcomeText = document.getElementById("welcomeText");
-const logoutBtn = document.getElementById("logoutBtn");
-const userTableBody = document.getElementById("userTableBody");
-const allCoursesTableBody = document.getElementById("allCoursesTableBody");
-const addUserForm = document.getElementById("addUserForm");
+const byId = (id) => document.getElementById(id);
+
+// A second Firebase app lets the admin create accounts without being signed out.
 const secondaryApp = getApps().find((app) => app.name === "Secondary")
     || initializeApp(firebaseConfig, "Secondary");
 const secondaryAuth = getAuth(secondaryApp);
 
-function escapeHtml(value = "") {
-    return String(value).replace(/[&<>"']/g, (char) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[char]);
+const state = { uid: "", users: [], courses: [], enrollments: [] };
+
+requireRole(auth, db, "admin", async ({ user, profile }) => {
+    state.uid = user.uid;
+    const name = profile.displayName || "Admin";
+    byId("adminName").textContent = name;
+    byId("welcomeText").textContent = `Welcome, ${name}!`;
+    wireLogout(auth, byId("logoutBtn"));
+    initTabs();
+    await loadAll();
+});
+
+async function loadAll() {
+    try {
+        const [users, courses, enrollments] = await Promise.all([
+            getDocs(collection(db, "users")),
+            getDocs(collection(db, "subjects")),
+            getDocs(collection(db, "enrollments"))
+        ]);
+        state.users = users.docs.map((item) => ({ id: item.id, ...item.data() }));
+        state.courses = courses.docs.map((item) => ({ id: item.id, ...item.data() }));
+        state.enrollments = enrollments.docs.map((item) => item.data());
+        renderAll();
+    } catch (error) {
+        console.error("Could not load admin dashboard:", error);
+        toast(`Could not load admin dashboard: ${error.message}`, "danger");
+    }
 }
 
-// 1. Check Auth & Role
-onAuthStateChanged(auth, async (user) => {
-    if (!user) {
-        window.location.href = "index.html"; 
+function renderAll() {
+    renderStats();
+    renderUsers();
+    renderCourses();
+}
+
+function renderStats() {
+    byId("statUsers").textContent = state.users.length;
+    byId("statStudents").textContent = state.users.filter((user) => user.role === "student").length;
+    byId("statTeachers").textContent = state.users.filter((user) => user.role === "teacher").length;
+    byId("statCourses").textContent = state.courses.length;
+}
+
+function renderUsers() {
+    const body = byId("userTableBody");
+    const term = byId("userSearch").value.trim().toLowerCase();
+    const users = state.users.filter((user) => !term
+        || [user.displayName, user.email, user.role].some((field) => String(field || "").toLowerCase().includes(term)));
+
+    if (!users.length) {
+        body.innerHTML = `<tr><td colspan="4">${emptyState("bi-people", term ? "No users match your search" : "No users found")}</td></tr>`;
         return;
     }
 
-    try {
-        const userDoc = await getDoc(doc(db, "users", user.uid));
-        if (userDoc.exists() && userDoc.data().role === "admin" && userDoc.data().disabled !== true) {
-            const name = userDoc.data().displayName || "Admin";
-            adminName.textContent = name;
-            welcomeText.textContent = `Welcome, ${name}!`;
-            await Promise.all([loadUsers(), loadCourses()]);
-        } else {
-            alert("Access denied. You are not an active admin.");
-            await signOut(auth);
-            window.location.href = "index.html";
-        }
-    } catch (error) {
-        console.error("Could not load admin dashboard:", error);
-        alert(`Could not load admin dashboard: ${error.message}`);
+    body.innerHTML = users.map((user) => {
+        const isSelf = user.id === state.uid;
+        const canToggle = user.role !== "admin" && !isSelf;
+        const toggle = canToggle
+            ? `<button type="button" class="btn btn-sm ${user.disabled ? "btn-outline-success" : "btn-outline-danger"}"
+                 data-action="toggle-user" data-id="${escapeHtml(user.id)}" data-disabled="${user.disabled === true}">
+                 ${user.disabled === true ? "Enable" : "Disable"}</button>`
+            : "";
+        const reset = user.email
+            ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset-password" data-email="${escapeHtml(user.email)}"
+                 title="Send a password reset email"><i class="bi bi-envelope-at" aria-hidden="true"></i> Reset password</button>`
+            : "";
+        return `<tr>
+          <td>${escapeHtml(user.displayName || "N/A")}${isSelf ? ' <span class="status-chip status-neutral">You</span>' : ""}</td>
+          <td>${escapeHtml(user.email || "N/A")}</td>
+          <td><span class="badge bg-secondary text-capitalize">${escapeHtml(user.role || "N/A")}</span>
+            ${user.disabled === true ? '<span class="badge bg-danger ms-1">Disabled</span>' : ""}</td>
+          <td class="text-end text-nowrap">${reset} ${toggle}</td>
+        </tr>`;
+    }).join("");
+}
+
+function renderCourses() {
+    const body = byId("allCoursesTableBody");
+    if (!state.courses.length) {
+        body.innerHTML = `<tr><td colspan="5">${emptyState("bi-journal", "No courses yet")}</td></tr>`;
+        return;
     }
+    body.innerHTML = state.courses.map((course) => {
+        const students = state.enrollments.filter((item) => item.courseId === course.id).length;
+        return `<tr>
+          <td><span class="course-code">${escapeHtml(course.code || "—")}</span></td>
+          <td>${escapeHtml(course.title || "N/A")}</td>
+          <td>${escapeHtml(course.teacherName || "Unassigned")}</td>
+          <td>${students}</td>
+          <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-course" data-id="${escapeHtml(course.id)}">Delete</button></td>
+        </tr>`;
+    }).join("");
+}
+
+byId("userSearch").addEventListener("input", renderUsers);
+
+/* ---- actions ---- */
+
+document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    const { action, id } = button.dataset;
+
+    if (action === "toggle-user") await toggleUser(id, button);
+    else if (action === "reset-password") await resetPassword(button.dataset.email, button);
+    else if (action === "delete-course") await deleteCourse(id, button);
 });
 
-// Logout
-logoutBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    signOut(auth).then(() => {
-        window.location.href = "index.html";
-    });
-});
-
-// 2. Load Users Table
-async function loadUsers() {
+async function toggleUser(userId, button) {
+    const disabled = button.dataset.disabled === "true";
+    if (!confirm(`${disabled ? "Enable" : "Disable"} this user?`)) return;
+    button.disabled = true;
     try {
-        const querySnapshot = await getDocs(collection(db, "users"));
-        userTableBody.innerHTML = ""; 
-
-        if (querySnapshot.empty) {
-            userTableBody.innerHTML = "<tr><td colspan='4' class='text-center'>No users found.</td></tr>";
-            return;
-        }
-
-        querySnapshot.forEach((docSnap) => {
-            const u = docSnap.data();
-            const canManage = u.role !== "admin" && docSnap.id !== auth.currentUser.uid;
-            const actionBtn = canManage
-                ? `<button class="btn btn-sm ${u.disabled ? "btn-outline-success" : "btn-outline-danger"}"
-                    data-toggle-user="${escapeHtml(docSnap.id)}" data-disabled="${u.disabled === true}">
-                    ${u.disabled === true ? "Enable" : "Disable"}</button>`
-                : '<span class="text-muted">—</span>';
-
-            userTableBody.innerHTML += `
-                <tr>
-                    <td>${escapeHtml(u.displayName || "N/A")}</td>
-                    <td>${escapeHtml(u.email || "N/A")}</td>
-                    <td><span class="badge bg-secondary text-capitalize">${escapeHtml(u.role || "N/A")}</span>
-                      ${u.disabled === true ? '<span class="badge bg-danger ms-1">Disabled</span>' : ""}</td>
-                    <td>${actionBtn}</td>
-                </tr>
-            `;
-        });
+        await updateDoc(doc(db, "users", userId), { disabled: !disabled });
+        toast(`User ${disabled ? "enabled" : "disabled"}.`, "success");
+        await loadAll();
     } catch (error) {
-        userTableBody.innerHTML = `<tr><td colspan='4' class='text-danger fw-bold'>Error: ${error.message}</td></tr>`;
+        button.disabled = false;
+        toast(`Could not update user status: ${error.message}`, "danger");
     }
 }
 
-// 3. Load Courses Table
-async function loadCourses() {
+async function resetPassword(email, button) {
+    if (!confirm(`Send a password reset email to ${email}?`)) return;
+    button.disabled = true;
     try {
-        const querySnapshot = await getDocs(collection(db, "subjects")); 
-        allCoursesTableBody.innerHTML = ""; 
-
-        if (querySnapshot.empty) {
-            allCoursesTableBody.innerHTML = "<tr><td colspan='4' class='text-center'>No subjects found.</td></tr>";
-            return;
-        }
-
-        querySnapshot.forEach((docSnap) => {
-            const s = docSnap.data();
-            allCoursesTableBody.innerHTML += `
-                <tr>
-                    <td>${escapeHtml(s.title || "N/A")}</td>
-                    <td>${escapeHtml(s.teacherName || "Unassigned")}</td>
-                    <td>0</td> 
-                    <td>
-                        <button class="btn btn-sm btn-outline-danger" data-delete-course="${escapeHtml(docSnap.id)}">Delete</button>
-                    </td>
-                </tr>
-            `;
-        });
+        await sendPasswordResetEmail(auth, email);
+        toast(`Reset email sent to ${email}.`, "success");
     } catch (error) {
-        allCoursesTableBody.innerHTML = `<tr><td colspan='4' class='text-danger fw-bold'>Error: ${error.message}</td></tr>`;
+        toast(`Could not send the reset email: ${error.message}`, "danger");
+    } finally {
+        button.disabled = false;
     }
 }
 
-// 4. Add User (Secondary App Method)
-addUserForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById("addUserBtn");
-    btn.disabled = true;
-    btn.textContent = "Adding...";
+async function deleteCourse(courseId, button) {
+    const course = state.courses.find((item) => item.id === courseId);
+    if (!confirm(`Delete "${course?.title || "this course"}" together with its assignments, quizzes, lectures, resources and enrollments? This cannot be undone.`)) return;
+    button.disabled = true;
+    try {
+        await cascadeDeleteCourse(db, courseId);
+        toast("Course and its content deleted.", "success");
+        await loadAll();
+    } catch (error) {
+        button.disabled = false;
+        toast(`Could not delete course: ${error.message}`, "danger");
+    }
+}
 
-    const name = document.getElementById("newUserName").value.trim();
-    const email = document.getElementById("newUserEmail").value.trim();
-    const password = document.getElementById("newUserPassword").value;
-    const role = document.getElementById("newUserRole").value;
+/* ---- add user ---- */
+
+byId("addUserForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("addUserBtn");
+    setBusy(button, true, "Adding...");
+
+    const name = byId("newUserName").value.trim();
+    const email = byId("newUserEmail").value.trim();
+    const password = byId("newUserPassword").value;
+    const role = byId("newUserRole").value;
     let createdUser = null;
     let profileCreated = false;
 
     try {
-        const userCredential = await createUserWithEmailAndPassword(secondaryAuth, email, password);
-        createdUser = userCredential.user;
+        const credential = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+        createdUser = credential.user;
 
         await setDoc(doc(db, "users", createdUser.uid), {
             displayName: name,
-            email: email,
-            role: role,
+            email,
+            role,
             disabled: false,
-            createdAt: new Date()
+            createdAt: serverTimestamp()
         });
         profileCreated = true;
 
-        alert("User added successfully!");
-        addUserForm.reset();
+        toast(`${name} was added as ${role}.`, "success");
+        byId("addUserForm").reset();
         try {
-            await loadUsers();
+            await loadAll();
         } catch (error) {
-            console.error("User was created but the user list could not be refreshed:", error);
+            console.error("User was created but the list could not be refreshed:", error);
         }
-
     } catch (error) {
         if (createdUser && !profileCreated) {
             try {
@@ -164,7 +207,7 @@ addUserForm.addEventListener("submit", async (e) => {
                 console.error("Could not clean up incomplete Auth account:", cleanupError);
             }
         }
-        alert("Error adding user: " + error.message);
+        toast(`Error adding user: ${error.message}`, "danger");
     } finally {
         if (secondaryAuth.currentUser) {
             try {
@@ -173,39 +216,36 @@ addUserForm.addEventListener("submit", async (e) => {
                 console.error("Could not sign out the secondary account:", error);
             }
         }
-        btn.disabled = false;
-        btn.textContent = "Add User";
+        setBusy(button, false);
     }
 });
 
-userTableBody.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-toggle-user]");
-    if (!button) return;
-    const userId = button.dataset.toggleUser;
-    const disabled = button.dataset.disabled === "true";
-    if (!confirm(`${disabled ? "Enable" : "Disable"} this user?`)) return;
+/* ---- maintenance: backfill teacherId on older submissions ---- */
 
-    button.disabled = true;
+byId("backfillBtn").addEventListener("click", async () => {
+    const button = byId("backfillBtn");
+    const result = byId("backfillResult");
+    setBusy(button, true, "Working...");
+    result.textContent = "";
     try {
-        await updateDoc(doc(db, "users", userId), { disabled: !disabled });
-        await loadUsers();
-    } catch (error) {
-        alert(`Could not update user status: ${error.message}`);
-    } finally {
-        button.disabled = false;
-    }
-});
+        const [assignments, submissions] = await Promise.all([
+            getDocs(collection(db, "assignments")),
+            getDocs(collection(db, "submissions"))
+        ]);
+        const teacherByAssignment = new Map(assignments.docs.map((item) => [item.id, item.data().teacherId]));
+        const missing = submissions.docs.filter((item) => !item.data().teacherId && teacherByAssignment.get(item.data().assignmentId));
 
-allCoursesTableBody.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-delete-course]");
-    if (!button || !confirm("Delete this course?")) return;
-    button.disabled = true;
-    try {
-        await deleteDoc(doc(db, "subjects", button.dataset.deleteCourse));
-        await loadCourses();
+        await Promise.all(missing.map((item) =>
+            updateDoc(item.ref, { teacherId: teacherByAssignment.get(item.data().assignmentId) })));
+
+        result.textContent = missing.length
+            ? `Updated ${missing.length} submission${missing.length === 1 ? "" : "s"} (out of ${submissions.size}).`
+            : `Nothing to update. All ${submissions.size} submissions already have a teacher.`;
+        toast("Maintenance finished.", "success");
     } catch (error) {
-        alert(`Could not delete course: ${error.message}`);
+        result.textContent = `Failed: ${error.message}`;
+        toast(`Maintenance failed: ${error.message}`, "danger");
     } finally {
-        button.disabled = false;
+        setBusy(button, false);
     }
 });
