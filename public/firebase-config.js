@@ -50,7 +50,6 @@ const firebaseConfig = {
 
 const cloudinaryConfig = {
   cloudName: "fwlslok8",
-  apiKey: "123776767341242",
   uploadPreset: "elearning_uploads",
   uploadUrl: "https://api.cloudinary.com/v1_1/fwlslok8/auto/upload"
 };
@@ -66,9 +65,22 @@ const db = getFirestore(app);
 //  UPLOAD function
 
 
+const ALLOWED_UPLOAD_EXTENSIONS = [
+  "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "txt", "zip",
+  "png", "jpg", "jpeg", "gif", "webp"
+];
+
+// NOTE: these checks are a convenience for users only. Real enforcement
+// (allowed formats, max size, folder) must be set on the unsigned upload
+// preset in the Cloudinary dashboard, because anyone can bypass client code.
 async function uploadToCloudinary(file, folder = "elearning") {
   if (!file) {
     throw new Error("No file provided");
+  }
+
+  const extension = (file.name.split(".").pop() || "").toLowerCase();
+  if (!ALLOWED_UPLOAD_EXTENSIONS.includes(extension)) {
+    throw new Error(`.${extension || "unknown"} files are not allowed. Allowed: ${ALLOWED_UPLOAD_EXTENSIONS.join(", ")}`);
   }
 
   // File size check (max 20 MB)
