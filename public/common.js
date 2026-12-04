@@ -145,12 +145,65 @@ export function wireLogout(auth, button) {
 // Teachers pass their own uid as `teacherId` because Firestore only allows
 // them to query enrollments that carry their uid.
 export async function cascadeDeleteCourse(db, courseId, teacherId = null) {
-    const collections = ["assignments", "quizzes", "resources", "lectures", "enrollments"];
+    const collections = [
+        "assignments", "quizzes", "resources", "lectures", "liveClasses",
+        "enrollments", "lectureProgress", "attendance", "announcements"
+    ];
+    // Documents written by students (or by another role) can only be queried by a teacher
+    // together with a field that proves ownership, so add it for teachers.
+    const ownerField = {
+        enrollments: "teacherId", lectureProgress: "teacherId",
+        attendance: "teacherId", announcements: "authorId"
+    };
     for (const name of collections) {
         const constraints = [where("courseId", "==", courseId)];
-        if (name === "enrollments" && teacherId) constraints.push(where("teacherId", "==", teacherId));
+        if (teacherId && ownerField[name]) constraints.push(where(ownerField[name], "==", teacherId));
         const snapshot = await getDocs(query(collection(db, name), ...constraints));
         await Promise.all(snapshot.docs.map((item) => deleteDoc(item.ref)));
     }
     await deleteDoc(doc(db, "subjects", courseId));
+}
+
+/* ------------------------------------------------------------------ */
+/* Added helpers: date/time, CSV export, shuffling                     */
+/* ------------------------------------------------------------------ */
+
+export function formatDateTime(value) {
+    const date = value?.toDate ? value.toDate() : (value instanceof Date ? value : new Date(value));
+    return Number.isNaN(date.getTime())
+        ? ""
+        : date.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
+// "2026-12-04" for today (local time), used by <input type="date">
+export function todayInputValue(now = new Date()) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function csvCell(value) {
+    let text = value === undefined || value === null ? "" : String(value);
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;   // stop spreadsheet formula injection
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+export function downloadCsv(filename, rows) {
+    const body = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["﻿" + body], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+export function shuffled(list) {
+    const copy = [...list];
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
 }

@@ -4,7 +4,7 @@ import {
     serverTimestamp, setDoc, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import {
-    dueDateToDate, daysUntil, emptyState, escapeHtml, formatDate, formatDueDate, initTabs,
+    dueDateToDate, daysUntil, emptyState, escapeHtml, formatDate, formatDateTime, formatDueDate, initTabs, shuffled,
     parseYouTubeId, requireRole, safeUrl, setBusy, timestampMillis, toast, wireLogout
 } from "./common.js";
 
@@ -22,6 +22,11 @@ const state = {
     quizzes: [],
     resources: [],
     lectures: [],
+    liveClasses: [],
+    attendance: [],
+    announcements: [],
+    annSeenAtLoad: 0,
+    completedLectures: new Set(),
     submissions: new Map(),  // assignmentId -> { id, ...data }
     results: []              // quiz results, oldest first
 };
@@ -41,6 +46,8 @@ requireRole(auth, db, "student", async ({ user, profile }) => {
     byId("studentName").textContent = name;
     byId("welcomeText").textContent = `Welcome, ${name}!`;
     wireLogout(auth, byId("logoutBtn"));
+    document.querySelector('[data-bs-target="#tab-announcements"]')
+        .addEventListener("shown.bs.tab", markAnnouncementsSeen);
     initTabs();
     await loadAll();
 });
@@ -59,7 +66,7 @@ async function loadAll() {
         const existing = new Set(state.subjects.map((subject) => subject.id));
         state.enrolledIds = new Set(enrollSnap.docs.map((item) => item.data().courseId).filter((id) => existing.has(id)));
 
-        await Promise.all([loadCourseContent(), loadSubmissions(), loadResults()]);
+        await Promise.all([loadCourseContent(), loadSubmissions(), loadResults(), loadAnnouncements(), loadLectureProgress()]);
         renderAll();
     } catch (error) {
         console.error("Could not load student dashboard:", error);
@@ -74,10 +81,11 @@ async function loadCourseContent() {
         getDocs(query(collection(db, name), where("courseId", "==", courseId)))
     )).then((snaps) => snaps.flatMap((snap) => snap.docs.map((item) => ({ id: item.id, ...item.data() }))));
 
-    const [assignments, quizzes, resources, lectures] = await Promise.all([
-        fetchAll("assignments"), fetchAll("quizzes"), fetchAll("resources"), fetchAll("lectures")
+    const [assignments, quizzes, resources, lectures, liveClasses, attendance] = await Promise.all([
+        fetchAll("assignments"), fetchAll("quizzes"), fetchAll("resources"), fetchAll("lectures"),
+        fetchAll("liveClasses"), fetchAll("attendance")
     ]);
-    Object.assign(state, { assignments, quizzes, resources, lectures });
+    Object.assign(state, { assignments, quizzes, resources, lectures, liveClasses, attendance });
 }
 
 async function loadSubmissions() {
@@ -87,6 +95,19 @@ async function loadSubmissions() {
         .map((item) => ({ id: item.id, ...item.data() }))
         .sort((a, b) => timestampMillis(a.submittedAt) - timestampMillis(b.submittedAt))
         .forEach((submission) => state.submissions.set(submission.assignmentId, submission)); // newest wins
+}
+
+async function loadAnnouncements() {
+    const snap = await getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(60)));
+    state.annSeenAtLoad = annSeen();
+    state.announcements = snap.docs
+        .map((item) => ({ id: item.id, ...item.data() }))
+        .filter((item) => item.scope === "all" || state.enrolledIds.has(item.courseId));
+}
+
+async function loadLectureProgress() {
+    const snap = await getDocs(query(collection(db, "lectureProgress"), where("studentId", "==", state.uid)));
+    state.completedLectures = new Set(snap.docs.map((item) => item.data().lectureId));
 }
 
 async function loadResults() {
@@ -107,7 +128,11 @@ function renderAll() {
     renderAssignments();
     renderQuizzes();
     renderLearn();
+    renderSchedule();
+    renderAnnouncements();
     renderProgress();
+    renderAttendance();
+    renderBadges();
 }
 
 function pendingAssignments() {
@@ -179,6 +204,24 @@ function renderOverview() {
         : emptyState("bi-patch-question", "No grades yet", "Graded work will show up here.");
 }
 
+function courseProgress(courseId) {
+    const lectures = state.lectures.filter((item) => item.courseId === courseId);
+    const assignments = state.assignments.filter((item) => item.courseId === courseId);
+    const quizzes = state.quizzes.filter((item) => item.courseId === courseId);
+    const finishedQuizzes = new Set(state.results.map((result) => result.quizId));
+    const done = lectures.filter((item) => state.completedLectures.has(item.id)).length
+        + assignments.filter((item) => state.submissions.has(item.id)).length
+        + quizzes.filter((item) => finishedQuizzes.has(item.id)).length;
+    const total = lectures.length + assignments.length + quizzes.length;
+    return { done, total, percent: total ? Math.round((done * 100) / total) : 0 };
+}
+
+function progressHtml(courseId) {
+    const { done, total, percent } = courseProgress(courseId);
+    return `<div class="progress progress-slim" role="progressbar" aria-label="Course progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><div class="progress-bar" style="width:${percent}%"></div></div>
+      <div class="progress-caption" style="margin-top:-0.45rem;margin-bottom:0.8rem"><span>${done} of ${total} done</span><span>${percent}%</span></div>`;
+}
+
 function courseCard(subject, enrolled) {
     return `<div class="col-md-6 col-lg-4"><div class="course-card h-100">
       <div class="course-card-top">
@@ -188,8 +231,12 @@ function courseCard(subject, enrolled) {
       <h6 class="course-title">${escapeHtml(subject.title || "Course")}</h6>
       <div class="small text-muted mb-2"><i class="bi bi-person-fill" aria-hidden="true"></i> ${escapeHtml(subject.teacherName || "TBA")}</div>
       <p class="course-desc">${escapeHtml(subject.description || "No description yet.")}</p>
+      ${enrolled ? progressHtml(subject.id) : ""}
       ${enrolled
-        ? `<button type="button" class="btn btn-outline-danger btn-sm" data-action="leave" data-id="${escapeHtml(subject.id)}">Leave course</button>`
+        ? `<div class="d-flex flex-wrap gap-2 mt-auto">
+             ${courseProgress(subject.id).percent === 100 ? `<button type="button" class="btn btn-success btn-sm" data-action="certificate" data-id="${escapeHtml(subject.id)}"><i class="bi bi-award" aria-hidden="true"></i> Certificate</button>` : ""}
+             <button type="button" class="btn btn-outline-danger btn-sm" data-action="leave" data-id="${escapeHtml(subject.id)}">Leave course</button>
+           </div>`
         : `<button type="button" class="btn btn-primary btn-sm" data-action="enroll" data-id="${escapeHtml(subject.id)}">Enroll</button>`}
     </div></div>`;
 }
@@ -259,6 +306,7 @@ function renderAssignments() {
             </div>
             <div class="small text-muted">${escapeHtml(courseTitle(assignment.courseId))}${assignment.dueDate ? ` &middot; Due ${escapeHtml(formatDueDate(assignment.dueDate))}` : ""}${assignment.maxMarks ? ` &middot; ${escapeHtml(assignment.maxMarks)} marks` : ""}</div>
             ${assignment.description ? `<p class="mb-1 mt-2">${escapeHtml(assignment.description)}</p>` : ""}
+            ${assignment.rubric ? `<div class="rubric-box"><strong>Marking guide</strong><br>${escapeHtml(assignment.rubric)}</div>` : ""}
             ${submittedAt ? `<div class="small text-muted mt-1">Submitted ${escapeHtml(formatDate(submission.submittedAt))}</div>` : ""}
             ${graded && submission.feedback ? `<div class="feedback-box"><strong>Teacher feedback</strong><br>${escapeHtml(submission.feedback)}</div>` : ""}
           </div>
@@ -321,7 +369,10 @@ function renderLearn() {
               <div class="flex-grow-1">
                 <strong>${escapeHtml(lecture.title || "Lecture")}</strong>
                 <div class="small text-muted mb-2">${escapeHtml(courseTitle(lecture.courseId))}</div>
-                <button type="button" class="btn btn-primary btn-sm" data-action="watch" data-id="${escapeHtml(lecture.id)}">Watch</button>
+                <div class="d-flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-primary btn-sm" data-action="watch" data-id="${escapeHtml(lecture.id)}">Watch</button>
+                  <button type="button" class="btn btn-sm ${state.completedLectures.has(lecture.id) ? "btn-success" : "btn-outline-secondary"}" data-action="toggle-lecture" data-id="${escapeHtml(lecture.id)}" aria-pressed="${state.completedLectures.has(lecture.id)}"><i class="bi bi-check2-circle" aria-hidden="true"></i> ${state.completedLectures.has(lecture.id) ? "Completed" : "Mark complete"}</button>
+                </div>
               </div>
             </div>
           </div></div>`).join("")
@@ -408,6 +459,8 @@ document.addEventListener("click", async (event) => {
     else if (action === "submit") openSubmit(id);
     else if (action === "start-quiz") openQuiz(id);
     else if (action === "watch") watchLecture(id);
+    else if (action === "toggle-lecture") await toggleLecture(id, button);
+    else if (action === "certificate") makeCertificate(id);
 });
 
 byId("courseSearch").addEventListener("input", renderBrowse);
@@ -425,7 +478,7 @@ async function enroll(courseId, button) {
             enrolledAt: serverTimestamp()
         });
         state.enrolledIds.add(courseId);
-        await loadCourseContent();
+        await Promise.all([loadCourseContent(), loadAnnouncements()]);
         renderAll();
         toast(`You joined ${subject.title}.`, "success");
     } catch (error) {
@@ -441,7 +494,7 @@ async function leave(courseId, button) {
     try {
         await deleteDoc(doc(db, "enrollments", `${state.uid}_${courseId}`));
         state.enrolledIds.delete(courseId);
-        await loadCourseContent();
+        await Promise.all([loadCourseContent(), loadAnnouncements()]);
         renderAll();
         toast("You left the course.", "info");
     } catch (error) {
@@ -532,19 +585,58 @@ function openQuiz(quizId) {
     byId("quizModalTitle").textContent = quiz.title || "Take quiz";
     byId("quizProgressWrap").classList.remove("d-none");
     byId("quizFooter").classList.remove("d-none");
-    byId("quizTakeQuestions").innerHTML = questions.map((question, index) => `
+    const order = quiz.shuffle === false ? questions.map((_, i) => i) : shuffled(questions.map((_, i) => i));
+    byId("quizTakeForm").noValidate = true;
+    byId("quizTakeQuestions").innerHTML = order.map((index, position) => { const question = questions[index]; return `
       <fieldset class="quiz-question-card">
-        <legend>${index + 1}. ${escapeHtml(question.question || "Question")}</legend>
+        <legend>${position + 1}. ${escapeHtml(question.question || "Question")}</legend>
         ${["A", "B", "C", "D"].map((key) => `
           <label class="quiz-option">
-            <input type="radio" name="question-${index}" value="${key}" required>
+            <input type="radio" name="question-${index}" value="${key}">
             <span>${escapeHtml(question.options?.[key] || "")}</span>
           </label>`).join("")}
-      </fieldset>`).join("");
+      </fieldset>`; }).join("");
     byId("quizTakeForm").reset();
     updateQuizProgress();
+    startQuizTimer(quiz);
     quizModal.show();
 }
+
+let quizTimerId = null;
+let quizTimedOut = false;
+
+function stopQuizTimer() {
+    if (quizTimerId) {
+        clearInterval(quizTimerId);
+        quizTimerId = null;
+    }
+    byId("quizTimer").classList.add("d-none");
+}
+
+function startQuizTimer(quiz) {
+    stopQuizTimer();
+    quizTimedOut = false;
+    const minutes = Number(quiz.timeLimit) || 0;
+    if (minutes <= 0) return;
+    const endsAt = Date.now() + minutes * 60000;
+    const timer = byId("quizTimer");
+    timer.classList.remove("d-none");
+    const tick = () => {
+        const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+        byId("quizTimerText").textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+        timer.classList.toggle("is-low", left <= 60);
+        if (left === 0) {
+            stopQuizTimer();
+            quizTimedOut = true;
+            toast("Time is up. Your quiz is being submitted.", "warning");
+            byId("quizTakeForm").requestSubmit();
+        }
+    };
+    tick();
+    quizTimerId = setInterval(tick, 1000);
+}
+
+byId("quizModal").addEventListener("hidden.bs.modal", stopQuizTimer);
 
 byId("quizTakeForm").addEventListener("change", () => {
     if (activeQuiz) updateQuizProgress();
@@ -582,6 +674,11 @@ byId("quizTakeForm").addEventListener("submit", async (event) => {
     const questions = getQuestions(quiz);
     const data = new FormData(byId("quizTakeForm"));
     const answers = questions.map((_, index) => data.get(`question-${index}`));
+    if (!quizTimedOut && answers.some((answer) => !answer)) {
+        toast("Please answer every question before submitting.", "warning");
+        return;
+    }
+    stopQuizTimer();
     const correct = questions.reduce((score, question, index) => score + (answers[index] === question.correctAnswer ? 1 : 0), 0);
     const total = questions.length;
     const percentage = Math.round((correct * 100) / total);
@@ -634,6 +731,218 @@ function watchLecture(lectureId) {
 byId("lectureModal").addEventListener("hidden.bs.modal", () => {
     byId("lectureFrameWrap").innerHTML = "";
 });
+
+async function toggleLecture(lectureId, button) {
+    const lecture = state.lectures.find((item) => item.id === lectureId);
+    if (!lecture) return;
+    const ref = doc(db, "lectureProgress", `${state.uid}_${lectureId}`);
+    button.disabled = true;
+    try {
+        if (state.completedLectures.has(lectureId)) {
+            await deleteDoc(ref);
+            state.completedLectures.delete(lectureId);
+        } else {
+            await setDoc(ref, {
+                studentId: state.uid, lectureId, courseId: lecture.courseId,
+                teacherId: lecture.teacherId, completedAt: serverTimestamp()
+            });
+            state.completedLectures.add(lectureId);
+        }
+        renderAll();
+    } catch (error) {
+        button.disabled = false;
+        toast(`Could not update your progress: ${error.message}`, "danger");
+    }
+}
+
+/* ---- certificate (PDF made in the browser) ---- */
+
+function makeCertificate(courseId) {
+    const subject = subjectById(courseId);
+    if (!subject || courseProgress(courseId).percent < 100 || !window.jspdf) {
+        toast("The certificate is available once the course is 100% complete.", "info");
+        return;
+    }
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+    const width = pdf.internal.pageSize.getWidth();
+    const height = pdf.internal.pageSize.getHeight();
+
+    pdf.setDrawColor(15, 118, 110);
+    pdf.setLineWidth(6);
+    pdf.rect(24, 24, width - 48, height - 48);
+    pdf.setLineWidth(1.5);
+    pdf.rect(38, 38, width - 76, height - 76);
+
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(38);
+    pdf.setTextColor(15, 118, 110);
+    pdf.text("Certificate of Completion", width / 2, 135, { align: "center" });
+
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(16);
+    pdf.setTextColor(90);
+    pdf.text("This certifies that", width / 2, 195, { align: "center" });
+
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(32);
+    pdf.setTextColor(20);
+    pdf.text(state.profile.displayName || "Student", width / 2, 250, { align: "center" });
+
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(16);
+    pdf.setTextColor(90);
+    pdf.text("has successfully completed the course", width / 2, 295, { align: "center" });
+
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(24);
+    pdf.setTextColor(15, 118, 110);
+    pdf.text(pdf.splitTextToSize(subject.title || "Course", width - 160), width / 2, 340, { align: "center" });
+
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(13);
+    pdf.setTextColor(90);
+    pdf.text(`Instructor: ${subject.teacherName || "-"}`, width / 2, 420, { align: "center" });
+    pdf.text(`Date: ${new Date().toLocaleDateString()}`, width / 2, 442, { align: "center" });
+
+    const fileName = String(subject.code || subject.title || "course").replace(/[^\w-]+/g, "-");
+    pdf.save(`certificate-${fileName}.pdf`);
+}
+
+/* ---- schedule ---- */
+
+function renderSchedule() {
+    const now = new Date();
+    const items = [];
+
+    pendingAssignments().forEach((assignment) => {
+        const due = dueDateToDate(assignment.dueDate);
+        if (due) items.push({ kind: "assignment", date: due, title: assignment.title || "Assignment", course: courseTitle(assignment.courseId), overdue: due < now });
+    });
+    state.liveClasses.forEach((liveClass) => {
+        const start = new Date(liveClass.startsAt);
+        if (!Number.isNaN(start.getTime()) && start.getTime() > now.getTime() - 3600000) {
+            items.push({ kind: "class", date: start, title: liveClass.title || "Live class", course: courseTitle(liveClass.courseId), url: safeUrl(liveClass.url) });
+        }
+    });
+    items.sort((a, b) => a.date - b.date);
+
+    if (!state.enrolledIds.size) {
+        byId("scheduleList").innerHTML = emptyState("bi-journal-plus", "Join a course first", "Deadlines and live classes appear here.");
+        return;
+    }
+    if (!items.length) {
+        byId("scheduleList").innerHTML = emptyState("bi-calendar-check", "Nothing scheduled", "No upcoming deadlines or live classes.");
+        return;
+    }
+
+    let lastLabel = "";
+    byId("scheduleList").innerHTML = items.map((item) => {
+        const label = item.overdue ? "Overdue" : item.date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
+        const heading = label !== lastLabel ? `<div class="schedule-day">${escapeHtml(label)}</div>` : "";
+        lastLabel = label;
+        const isClass = item.kind === "class";
+        return `${heading}<div class="schedule-item ${isClass ? "is-class" : ""} ${item.overdue ? "is-overdue" : ""}">
+          <span class="schedule-icon"><i class="bi ${isClass ? "bi-camera-video-fill" : "bi-clipboard-check"}" aria-hidden="true"></i></span>
+          <div class="flex-grow-1"><strong>${escapeHtml(item.title)}</strong>
+            <div class="small text-muted">${isClass ? "Live class" : "Assignment due"} &middot; ${escapeHtml(item.course)}</div></div>
+          <div class="schedule-time">${isClass ? escapeHtml(formatDateTime(item.date)) : "by end of day"}</div>
+          ${isClass && item.url ? `<a class="btn btn-primary btn-sm" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Join</a>` : ""}
+        </div>`;
+    }).join("");
+}
+
+/* ---- announcements ---- */
+
+const annSeenKey = () => `ann-seen-${state.uid}`;
+
+function annSeen() {
+    try { return Number(localStorage.getItem(annSeenKey())) || 0; } catch { return 0; }
+}
+
+function unseenCount() {
+    const seen = annSeen();
+    return state.announcements.filter((item) => timestampMillis(item.createdAt) > seen).length;
+}
+
+function updateAnnounceBadge() {
+    const badge = byId("announceBadge");
+    const count = unseenCount();
+    badge.textContent = count;
+    badge.classList.toggle("d-none", count === 0);
+}
+
+function markAnnouncementsSeen() {
+    const newest = Math.max(0, ...state.announcements.map((item) => timestampMillis(item.createdAt)));
+    try { localStorage.setItem(annSeenKey(), String(newest)); } catch { /* ignore */ }
+    updateAnnounceBadge();
+}
+
+function announcementHtml(item) {
+    const admin = item.authorRole === "admin";
+    const isNew = timestampMillis(item.createdAt) > state.annSeenAtLoad;
+    const target = item.scope === "all" ? "Everyone" : courseTitle(item.courseId);
+    return `<article class="announce-card ${admin ? "announce-admin" : ""} ${isNew ? "is-new" : ""}">
+      <div class="announce-meta">
+        <span class="status-chip ${admin ? "status-warning" : "status-info"}">${admin ? "Admin" : "Teacher"}</span>
+        <span>${escapeHtml(item.authorName || "")}</span><span>&middot; ${escapeHtml(target)}</span>
+        <span>&middot; ${escapeHtml(formatDate(item.createdAt))}</span>
+        ${isNew ? '<span class="status-chip status-success">New</span>' : ""}
+      </div>
+      <h6>${escapeHtml(item.title || "")}</h6>
+      <p class="announce-body">${escapeHtml(item.body || "")}</p>
+    </article>`;
+}
+
+function renderAnnouncements() {
+    const none = emptyState("bi-megaphone", "No announcements yet", "News from your teachers and admin will appear here.");
+    byId("announcementList").innerHTML = state.announcements.length ? state.announcements.map(announcementHtml).join("") : none;
+    byId("overviewAnnouncements").innerHTML = state.announcements.length
+        ? state.announcements.slice(0, 3).map(announcementHtml).join("") : none;
+    updateAnnounceBadge();
+    if (byId("tab-announcements").classList.contains("active")) markAnnouncementsSeen();
+}
+
+/* ---- attendance and achievements ---- */
+
+function renderAttendance() {
+    const rows = [...state.enrolledIds].map((courseId) => {
+        const sessions = state.attendance.filter((item) => item.courseId === courseId && item.records && state.uid in item.records);
+        if (!sessions.length) return "";
+        const present = sessions.filter((item) => item.records[state.uid] === true).length;
+        const percent = Math.round((present * 100) / sessions.length);
+        const tone = percent >= 75 ? "status-success" : percent >= 50 ? "status-warning" : "status-danger";
+        return `<tr><td>${escapeHtml(courseTitle(courseId))}</td><td>${present}</td><td>${sessions.length}</td>
+          <td><span class="status-chip ${tone}">${percent}%</span></td></tr>`;
+    }).filter(Boolean);
+    byId("attendanceBody").innerHTML = rows.length
+        ? rows.join("")
+        : '<tr><td colspan="4" class="text-muted">No attendance recorded yet.</td></tr>';
+}
+
+function renderBadges() {
+    const onTime = [...state.submissions.values()].filter((submission) => {
+        const assignment = state.assignments.find((item) => item.id === submission.assignmentId);
+        const due = assignment ? dueDateToDate(assignment.dueDate) : null;
+        const at = submission.submittedAt?.toDate?.();
+        return due && at && at <= due;
+    }).length;
+    const finishedCourses = [...state.enrolledIds].filter((id) => courseProgress(id).percent === 100).length;
+
+    const badges = [
+        { icon: "bi-rocket-takeoff-fill", title: "First quiz", text: "Complete a quiz", earned: state.results.length >= 1 },
+        { icon: "bi-bullseye", title: "Perfect score", text: "Score 100% in a quiz", earned: state.results.some((result) => Number(result.percentage) === 100) },
+        { icon: "bi-lightning-charge-fill", title: "Quiz master", text: "Complete 5 quizzes", earned: state.results.length >= 5 },
+        { icon: "bi-alarm-fill", title: "On time", text: "Submit 3 assignments before the deadline", earned: onTime >= 3 },
+        { icon: "bi-play-circle-fill", title: "Keen viewer", text: "Complete 5 lectures", earned: state.completedLectures.size >= 5 },
+        { icon: "bi-mortarboard-fill", title: "Graduate", text: "Finish a course 100%", earned: finishedCourses >= 1 }
+    ];
+    byId("badgeGrid").innerHTML = badges.map((badge) => `
+      <div class="achievement ${badge.earned ? "" : "locked"}">
+        <i class="bi ${badge.icon}" aria-hidden="true"></i><strong>${escapeHtml(badge.title)}</strong>
+        <span>${escapeHtml(badge.text)}</span>
+      </div>`).join("");
+}
 
 /* ------------------------------------------------------------------ */
 /* Chat (one room per course, plus a General room)                    */

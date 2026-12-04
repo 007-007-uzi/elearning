@@ -4,10 +4,11 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import { getApps, initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
 import {
-    collection, doc, getDocs, serverTimestamp, setDoc, updateDoc
+    addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import {
-    cascadeDeleteCourse, emptyState, escapeHtml, initTabs, requireRole, setBusy, toast, wireLogout
+    cascadeDeleteCourse, emptyState, escapeHtml, formatDate, initTabs, requireRole, setBusy,
+    timestampMillis, toast, wireLogout
 } from "./common.js";
 
 const byId = (id) => document.getElementById(id);
@@ -17,10 +18,13 @@ const secondaryApp = getApps().find((app) => app.name === "Secondary")
     || initializeApp(firebaseConfig, "Secondary");
 const secondaryAuth = getAuth(secondaryApp);
 
-const state = { uid: "", users: [], courses: [], enrollments: [] };
+const state = { uid: "", profile: null, users: [], courses: [], enrollments: [], announcements: [] };
+let rolesChart;
+let courseChart;
 
 requireRole(auth, db, "admin", async ({ user, profile }) => {
     state.uid = user.uid;
+    state.profile = profile;
     const name = profile.displayName || "Admin";
     byId("adminName").textContent = name;
     byId("welcomeText").textContent = `Welcome, ${name}!`;
@@ -31,11 +35,13 @@ requireRole(auth, db, "admin", async ({ user, profile }) => {
 
 async function loadAll() {
     try {
-        const [users, courses, enrollments] = await Promise.all([
+        const [users, courses, enrollments, announcements] = await Promise.all([
             getDocs(collection(db, "users")),
             getDocs(collection(db, "subjects")),
-            getDocs(collection(db, "enrollments"))
+            getDocs(collection(db, "enrollments")),
+            getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(100)))
         ]);
+        state.announcements = announcements.docs.map((item) => ({ id: item.id, ...item.data() }));
         state.users = users.docs.map((item) => ({ id: item.id, ...item.data() }));
         state.courses = courses.docs.map((item) => ({ id: item.id, ...item.data() }));
         state.enrollments = enrollments.docs.map((item) => item.data());
@@ -50,6 +56,9 @@ function renderAll() {
     renderStats();
     renderUsers();
     renderCourses();
+    renderAudience();
+    renderAnnouncements();
+    renderCharts();
 }
 
 function renderStats() {
@@ -122,6 +131,7 @@ document.addEventListener("click", async (event) => {
     if (action === "toggle-user") await toggleUser(id, button);
     else if (action === "reset-password") await resetPassword(button.dataset.email, button);
     else if (action === "delete-course") await deleteCourse(id, button);
+    else if (action === "delete-announcement") await deleteAnnouncement(id, button);
 });
 
 async function toggleUser(userId, button) {
@@ -164,6 +174,135 @@ async function deleteCourse(courseId, button) {
         toast(`Could not delete course: ${error.message}`, "danger");
     }
 }
+
+/* ---- announcements ---- */
+
+const courseName = (id) => state.courses.find((course) => course.id === id)?.title || "Deleted course";
+
+function renderAudience() {
+    const select = byId("announceAudience");
+    const chosen = select.value;
+    select.innerHTML = '<option value="__all__">Everyone (all users)</option>' + state.courses.map((course) =>
+        `<option value="${escapeHtml(course.id)}">Course: ${escapeHtml(course.title || "Untitled")}</option>`).join("");
+    if (chosen) select.value = chosen;
+}
+
+function renderAnnouncements() {
+    const box = byId("announceList");
+    if (!state.announcements.length) {
+        box.innerHTML = emptyState("bi-megaphone", "No announcements yet");
+        return;
+    }
+    box.innerHTML = state.announcements.map((item) => {
+        const admin = item.authorRole === "admin";
+        return `<article class="announce-card ${admin ? "announce-admin" : ""}">
+          <div class="announce-meta">
+            <span class="status-chip ${admin ? "status-warning" : "status-info"}">${admin ? "Admin" : "Teacher"}</span>
+            <span>${escapeHtml(item.authorName || "")}</span>
+            <span>&middot; ${escapeHtml(item.scope === "all" ? "Everyone" : courseName(item.courseId))}</span>
+            <span>&middot; ${escapeHtml(formatDate(item.createdAt))}</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h6>${escapeHtml(item.title || "")}</h6>
+            <button type="button" class="btn btn-outline-danger btn-sm" data-action="delete-announcement" data-id="${escapeHtml(item.id)}" aria-label="Delete announcement"><i class="bi bi-trash" aria-hidden="true"></i></button>
+          </div>
+          <p class="announce-body">${escapeHtml(item.body || "")}</p>
+        </article>`;
+    }).join("");
+}
+
+byId("announceForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("addAnnounceBtn");
+    const audience = byId("announceAudience").value;
+    const title = byId("announceTitle").value.trim();
+    const body = byId("announceBody").value.trim();
+    if (!title || !body) return;
+
+    setBusy(button, true, "Posting...");
+    try {
+        await addDoc(collection(db, "announcements"), {
+            title, body,
+            scope: audience === "__all__" ? "all" : "course",
+            courseId: audience === "__all__" ? "" : audience,
+            authorId: state.uid,
+            authorName: state.profile?.displayName || "User",
+            authorRole: "admin",
+            createdAt: serverTimestamp()
+        });
+        byId("announceForm").reset();
+        toast("Announcement posted.", "success");
+        await loadAll();
+    } catch (error) {
+        toast(`Could not post the announcement: ${error.message}`, "danger");
+    } finally {
+        setBusy(button, false);
+    }
+});
+
+async function deleteAnnouncement(id, button) {
+    if (!confirm("Delete this announcement?")) return;
+    button.disabled = true;
+    try {
+        await deleteDoc(doc(db, "announcements", id));
+        toast("Announcement deleted.", "success");
+        await loadAll();
+    } catch (error) {
+        button.disabled = false;
+        toast(`Could not delete the announcement: ${error.message}`, "danger");
+    }
+}
+
+/* ---- analytics ---- */
+
+function renderCharts() {
+    byId("statEnrollments").textContent = state.enrollments.length;
+    if (!window.Chart) return;
+    const rgb = getComputedStyle(document.body).getPropertyValue("--main-rgb").trim() || "15, 118, 110";
+
+    const roleCount = (role) => state.users.filter((user) => user.role === role).length;
+    if (rolesChart) rolesChart.destroy();
+    rolesChart = new Chart(byId("rolesChart"), {
+        type: "doughnut",
+        data: {
+            labels: ["Students", "Teachers", "Admins"],
+            datasets: [{ data: [roleCount("student"), roleCount("teacher"), roleCount("admin")], backgroundColor: [`rgb(${rgb})`, "#d97706", "#2f7fb0"] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+    });
+
+    if (courseChart) courseChart.destroy();
+    courseChart = new Chart(byId("courseChart"), {
+        type: "bar",
+        data: {
+            labels: state.courses.map((course) => course.code || course.title || "Course"),
+            datasets: [{
+                label: "Students",
+                data: state.courses.map((course) => state.enrollments.filter((item) => item.courseId === course.id).length),
+                backgroundColor: `rgba(${rgb}, 0.75)`,
+                borderRadius: 8
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+}
+
+// Submissions and quiz results are only counted when the Analytics tab is opened.
+document.querySelector('[data-bs-target="#tab-analytics"]').addEventListener("shown.bs.tab", async () => {
+    try {
+        const [submissions, results] = await Promise.all([
+            getDocs(collection(db, "submissions")),
+            getDocs(collection(db, "quizResults"))
+        ]);
+        byId("statSubmissions").textContent = submissions.size;
+        byId("statAttempts").textContent = results.size;
+        byId("statAvgScore").textContent = results.size
+            ? `${Math.round(results.docs.reduce((sum, item) => sum + (Number(item.data().percentage) || 0), 0) / results.size)}%`
+            : "--";
+    } catch (error) {
+        toast(`Could not load analytics: ${error.message}`, "danger");
+    }
+});
 
 /* ---- add user ---- */
 

@@ -35,6 +35,8 @@
       <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-assignments" type="button" role="tab" aria-selected="false"><i class="bi bi-clipboard-check-fill" aria-hidden="true"></i> Assignments <span class="badge rounded-pill tab-badge d-none" id="gradingBadge">0</span></button></li>
       <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-quizzes" type="button" role="tab" aria-selected="false"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> Quizzes</button></li>
       <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-content" type="button" role="tab" aria-selected="false"><i class="bi bi-collection-play-fill" aria-hidden="true"></i> Lectures &amp; resources</button></li>
+      <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-classes" type="button" role="tab" aria-selected="false"><i class="bi bi-camera-video-fill" aria-hidden="true"></i> Classes</button></li>
+      <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-news" type="button" role="tab" aria-selected="false"><i class="bi bi-megaphone-fill" aria-hidden="true"></i> News</button></li>
       <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-results" type="button" role="tab" aria-selected="false"><i class="bi bi-bar-chart-fill" aria-hidden="true"></i> Results</button></li>
     </ul>
 
@@ -106,6 +108,10 @@
                 <label for="assignmentDescription" class="form-label">Description</label>
                 <textarea class="form-control" id="assignmentDescription" rows="3"></textarea>
               </div>
+              <div class="col-12">
+                <label for="assignmentRubric" class="form-label">Marking guide (optional)</label>
+                <textarea class="form-control" id="assignmentRubric" rows="2" placeholder="e.g. Content 50, Presentation 30, Originality 20"></textarea>
+              </div>
               <div class="col-md-4">
                 <label for="assignmentDueDate" class="form-label">Due date</label>
                 <input type="date" class="form-control" id="assignmentDueDate">
@@ -163,6 +169,19 @@
               <div class="col-md-7">
                 <label for="quizTitle" class="form-label">Quiz title</label>
                 <input type="text" class="form-control" id="quizTitle" required maxlength="150">
+              </div>
+            </div>
+            <div class="row g-3 mb-3 align-items-end">
+              <div class="col-md-4">
+                <label for="quizTimeLimit" class="form-label">Time limit (minutes)</label>
+                <input type="number" class="form-control" id="quizTimeLimit" min="0" max="300" value="0">
+                <div class="form-text">0 means no time limit.</div>
+              </div>
+              <div class="col-md-8">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" role="switch" id="quizShuffle" checked>
+                  <label class="form-check-label" for="quizShuffle">Shuffle question order for each student</label>
+                </div>
               </div>
             </div>
             <div id="quizQuestions"></div>
@@ -244,8 +263,86 @@
         </div></div>
       </section>
 
+      <!-- CLASSES -->
+      <section class="tab-pane fade" id="tab-classes" role="tabpanel" tabindex="0">
+        <div class="row g-4">
+          <div class="col-lg-6">
+            <div class="card h-100"><div class="card-body">
+              <h5 class="card-title">Schedule a live class</h5>
+              <form id="classForm">
+                <div class="mb-3"><label for="classCourse" class="form-label">Course</label>
+                  <select class="form-select" id="classCourse" required></select></div>
+                <div class="mb-3"><label for="classTitle" class="form-label">Title</label>
+                  <input type="text" class="form-control" id="classTitle" required maxlength="150"></div>
+                <div class="mb-3"><label for="classStart" class="form-label">Date and time</label>
+                  <input type="datetime-local" class="form-control" id="classStart" required></div>
+                <div class="mb-3"><label for="classUrl" class="form-label">Meeting link</label>
+                  <input type="url" class="form-control" id="classUrl" required placeholder="https://meet.google.com/..."></div>
+                <button type="submit" class="btn btn-primary" id="addClassBtn">Schedule class</button>
+              </form>
+            </div></div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card h-100"><div class="card-body">
+              <h5 class="card-title">Take attendance</h5>
+              <div class="row g-3 mb-2">
+                <div class="col-sm-7"><label for="attendanceCourse" class="form-label">Course</label>
+                  <select class="form-select" id="attendanceCourse"></select></div>
+                <div class="col-sm-5"><label for="attendanceDate" class="form-label">Date</label>
+                  <input type="date" class="form-control" id="attendanceDate"></div>
+              </div>
+              <div id="attendanceList"></div>
+              <button type="button" class="btn btn-primary mt-3" id="saveAttendanceBtn" disabled>Save attendance</button>
+            </div></div>
+          </div>
+        </div>
+
+        <div class="card mt-4"><div class="card-body">
+          <h5 class="card-title">My live classes</h5>
+          <div class="table-responsive"><table class="table">
+            <thead><tr><th>Title</th><th>Course</th><th>When</th><th>Link</th><th class="text-end">Actions</th></tr></thead>
+            <tbody id="classTableBody"><tr><td colspan="5" class="text-muted">Loading...</td></tr></tbody>
+          </table></div>
+        </div></div>
+
+        <div class="card mt-4"><div class="card-body">
+          <h5 class="card-title">Attendance summary (selected course)</h5>
+          <div class="table-responsive"><table class="table">
+            <thead><tr><th>Student</th><th>Present</th><th>Classes</th><th>Attendance</th></tr></thead>
+            <tbody id="attendanceSummaryBody"><tr><td colspan="4" class="text-muted">Select a course above.</td></tr></tbody>
+          </table></div>
+        </div></div>
+      </section>
+
+      <!-- NEWS / ANNOUNCEMENTS -->
+      <section class="tab-pane fade" id="tab-news" role="tabpanel" tabindex="0">
+        <div class="card"><div class="card-body">
+          <h5 class="card-title">Post an announcement</h5>
+          <form id="announceForm">
+            <div class="row g-3">
+              <div class="col-md-5"><label for="announceCourse" class="form-label">Send to</label>
+                <select class="form-select" id="announceCourse" required></select></div>
+              <div class="col-md-7"><label for="announceTitle" class="form-label">Title</label>
+                <input type="text" class="form-control" id="announceTitle" required maxlength="120"></div>
+              <div class="col-12"><label for="announceBody" class="form-label">Message</label>
+                <textarea class="form-control" id="announceBody" rows="4" required maxlength="2000"></textarea></div>
+            </div>
+            <button type="submit" class="btn btn-primary mt-3" id="addAnnounceBtn">Post announcement</button>
+          </form>
+        </div></div>
+
+        <div class="card mt-4"><div class="card-body">
+          <h5 class="card-title">My announcements</h5>
+          <div id="announceList"><div class="skeleton skeleton-row"></div></div>
+        </div></div>
+      </section>
+
       <!-- RESULTS -->
       <section class="tab-pane fade" id="tab-results" role="tabpanel" tabindex="0">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button type="button" class="btn btn-outline-primary btn-sm" id="exportGradesBtn"><i class="bi bi-download" aria-hidden="true"></i> Export assignment grades (CSV)</button>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="exportQuizBtn"><i class="bi bi-download" aria-hidden="true"></i> Export quiz results (CSV)</button>
+        </div>
         <div class="card"><div class="card-body">
           <h5 class="card-title">Average quiz score</h5>
           <div class="progress-chart-wrap"><canvas id="teacherProgressChart" role="img" aria-label="Bar chart of the average score for each quiz"></canvas></div>
@@ -296,6 +393,8 @@
             <input type="text" class="form-control" id="editAssignmentName" required maxlength="150"></div>
           <div class="mb-3"><label for="editAssignmentDesc" class="form-label">Description</label>
             <textarea class="form-control" id="editAssignmentDesc" rows="3"></textarea></div>
+          <div class="mb-3"><label for="editAssignmentRubric" class="form-label">Marking guide</label>
+            <textarea class="form-control" id="editAssignmentRubric" rows="2"></textarea></div>
           <div class="row g-3">
             <div class="col-6"><label for="editAssignmentDue" class="form-label">Due date</label>
               <input type="date" class="form-control" id="editAssignmentDue"></div>

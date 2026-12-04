@@ -1,10 +1,11 @@
 import { auth, db, uploadToCloudinary } from "./firebase-config.js";
 import {
     addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query,
-    serverTimestamp, updateDoc, where
+    serverTimestamp, setDoc, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import {
-    cascadeDeleteCourse, emptyState, escapeHtml, formatDate, formatDueDate, initTabs, requireRole,
+    cascadeDeleteCourse, downloadCsv, emptyState, escapeHtml, formatDate, formatDateTime, formatDueDate,
+    initTabs, requireRole, todayInputValue,
     safeUrl, setBusy, timestampMillis, toast, wireLogout
 } from "./common.js";
 
@@ -22,14 +23,17 @@ const state = {
     lectures: [],
     submissions: [],
     enrollments: [],
-    results: []
+    results: [],
+    liveClasses: [],
+    attendance: [],
+    announcements: []
 };
 
 let progressChart;
 let editingCourseId = null;
 let editingAssignmentId = null;
 
-const courseSelects = ["assignmentCourse", "quizCourse", "resourceCourse", "lectureCourse"].map(byId);
+const courseSelects = ["assignmentCourse", "quizCourse", "resourceCourse", "lectureCourse", "classCourse", "attendanceCourse"].map(byId);
 const courseTitle = (id) => state.courses.find((course) => course.id === id)?.title || "Course";
 const isGraded = (submission) => submission.grade !== undefined && submission.grade !== "Pending";
 
@@ -42,6 +46,7 @@ requireRole(auth, db, "teacher", async ({ user, profile }) => {
     wireLogout(auth, byId("logoutBtn"));
     initTabs();
     addQuestionEditor();
+    byId("attendanceDate").value = todayInputValue();
     await loadAll();
 });
 
@@ -50,16 +55,21 @@ requireRole(auth, db, "teacher", async ({ user, profile }) => {
 /* ------------------------------------------------------------------ */
 
 // Everything is fetched with a single "teacherId == me" query per collection.
-const mine = (name) => getDocs(query(collection(db, name), where("teacherId", "==", state.uid)))
+const mine = (name, field = "teacherId") => getDocs(query(collection(db, name), where(field, "==", state.uid)))
     .then((snap) => snap.docs.map((item) => ({ id: item.id, ...item.data() })));
 
 async function loadAll() {
     try {
-        const [courses, assignments, quizzes, resources, lectures, submissions, enrollments, results] = await Promise.all([
+        const [courses, assignments, quizzes, resources, lectures, submissions, enrollments, results,
+            liveClasses, attendance, announcements] = await Promise.all([
             mine("subjects"), mine("assignments"), mine("quizzes"), mine("resources"),
-            mine("lectures"), mine("submissions"), mine("enrollments"), mine("quizResults")
+            mine("lectures"), mine("submissions"), mine("enrollments"), mine("quizResults"),
+            mine("liveClasses"), mine("attendance"), mine("announcements", "authorId")
         ]);
-        Object.assign(state, { courses, assignments, quizzes, resources, lectures, submissions, enrollments, results });
+        Object.assign(state, {
+            courses, assignments, quizzes, resources, lectures, submissions, enrollments, results,
+            liveClasses, attendance, announcements
+        });
         state.submissions.sort((a, b) => timestampMillis(b.submittedAt) - timestampMillis(a.submittedAt));
         state.results.sort((a, b) => timestampMillis(b.completedAt) - timestampMillis(a.completedAt));
         renderAll();
@@ -83,6 +93,9 @@ function renderAll() {
     renderQuizzes();
     renderContent();
     renderResults();
+    renderClasses();
+    renderAttendanceEditor();
+    renderAnnouncements();
 }
 
 // Submissions whose assignment still exists
@@ -99,6 +112,15 @@ function renderCourseSelects() {
         select.disabled = state.courses.length === 0;
         if (previous && state.courses.some((course) => course.id === previous)) select.value = previous;
     });
+
+    const announceSelect = byId("announceCourse");
+    const chosen = announceSelect.value;
+    announceSelect.innerHTML = state.courses.length
+        ? '<option value="__all__">All my courses</option>' + state.courses.map((course) =>
+            `<option value="${escapeHtml(course.id)}">${escapeHtml(course.title)}</option>`).join("")
+        : '<option value="">Create a course first</option>';
+    announceSelect.disabled = state.courses.length === 0;
+    if (chosen) announceSelect.value = chosen;
 }
 
 function renderStats() {
@@ -314,6 +336,8 @@ document.addEventListener("click", async (event) => {
     else if (action === "delete-quiz") await removeDoc("quizzes", id, "quiz", button);
     else if (action === "delete-content") await removeDoc(button.dataset.kind === "lecture" ? "lectures" : "resources", id, button.dataset.kind, button);
     else if (action === "save-grade") await saveGrade(id, button);
+    else if (action === "delete-class") await removeDoc("liveClasses", id, "live class", button);
+    else if (action === "delete-announcement") await removeDoc("announcements", id, "announcement", button);
 });
 
 async function removeDoc(collectionName, id, label, button) {
@@ -425,6 +449,7 @@ byId("assignmentForm").addEventListener("submit", async (event) => {
             description: byId("assignmentDescription").value.trim(),
             dueDate: byId("assignmentDueDate").value,
             maxMarks: Number(byId("assignmentMaxMarks").value) || 100,
+            rubric: byId("assignmentRubric").value.trim(),
             fileUrl: fileData?.url || "",
             createdAt: serverTimestamp()
         });
@@ -447,6 +472,7 @@ function openEditAssignment(id) {
     byId("editAssignmentDesc").value = assignment.description || "";
     byId("editAssignmentDue").value = assignment.dueDate || "";
     byId("editAssignmentMax").value = assignment.maxMarks || 100;
+    byId("editAssignmentRubric").value = assignment.rubric || "";
     editAssignmentModal.show();
 }
 
@@ -460,7 +486,8 @@ byId("editAssignmentForm").addEventListener("submit", async (event) => {
             title: byId("editAssignmentName").value.trim(),
             description: byId("editAssignmentDesc").value.trim(),
             dueDate: byId("editAssignmentDue").value,
-            maxMarks: Number(byId("editAssignmentMax").value) || 100
+            maxMarks: Number(byId("editAssignmentMax").value) || 100,
+            rubric: byId("editAssignmentRubric").value.trim()
         });
         editAssignmentModal.hide();
         toast("Assignment updated.", "success");
@@ -575,6 +602,8 @@ byId("quizForm").addEventListener("submit", async (event) => {
             teacherId: state.uid,
             title,
             questions,
+            timeLimit: Math.max(0, Math.min(300, Number(byId("quizTimeLimit").value) || 0)),
+            shuffle: byId("quizShuffle").checked,
             createdAt: serverTimestamp()
         });
         byId("quizForm").reset();
@@ -587,6 +616,229 @@ byId("quizForm").addEventListener("submit", async (event) => {
     } finally {
         setBusy(button, false);
     }
+});
+
+/* ---- live classes ---- */
+
+function renderClasses() {
+    const body = byId("classTableBody");
+    if (!state.liveClasses.length) {
+        body.innerHTML = `<tr><td colspan="5">${emptyState("bi-camera-video", "No live classes scheduled")}</td></tr>`;
+        return;
+    }
+    body.innerHTML = [...state.liveClasses]
+        .sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt))
+        .map((item) => {
+            const url = safeUrl(item.url);
+            return `<tr>
+              <td>${escapeHtml(item.title)}</td>
+              <td>${escapeHtml(courseTitle(item.courseId))}</td>
+              <td class="text-nowrap">${escapeHtml(formatDateTime(item.startsAt))}</td>
+              <td>${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open</a>` : "—"}</td>
+              <td class="text-end"><button type="button" class="btn btn-outline-danger btn-sm" data-action="delete-class" data-id="${escapeHtml(item.id)}" aria-label="Delete ${escapeHtml(item.title)}"><i class="bi bi-trash" aria-hidden="true"></i></button></td>
+            </tr>`;
+        }).join("");
+}
+
+byId("classForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("addClassBtn");
+    const courseId = byId("classCourse").value;
+    const title = byId("classTitle").value.trim();
+    const start = new Date(byId("classStart").value);
+    const url = safeUrl(byId("classUrl").value.trim());
+    if (!courseId || !title || Number.isNaN(start.getTime())) {
+        toast("Select a course and enter a title, date and time.", "warning");
+        return;
+    }
+    if (!url) {
+        toast("Enter a valid HTTP or HTTPS meeting link.", "warning");
+        return;
+    }
+    setBusy(button, true, "Scheduling...");
+    try {
+        await addDoc(collection(db, "liveClasses"), {
+            courseId, courseTitle: courseTitle(courseId), teacherId: state.uid,
+            title, url, startsAt: start.toISOString(), createdAt: serverTimestamp()
+        });
+        byId("classForm").reset();
+        toast("Live class scheduled.", "success");
+        await loadAll();
+    } catch (error) {
+        toast(`Could not schedule the class: ${error.message}`, "danger");
+    } finally {
+        setBusy(button, false);
+    }
+});
+
+/* ---- attendance ---- */
+
+function enrolledStudents(courseId) {
+    const students = new Map();
+    state.enrollments.filter((item) => item.courseId === courseId)
+        .forEach((item) => students.set(item.studentId, item.studentName || "Student"));
+    return [...students].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function renderAttendanceEditor() {
+    const courseId = byId("attendanceCourse").value;
+    const date = byId("attendanceDate").value;
+    const list = byId("attendanceList");
+    const save = byId("saveAttendanceBtn");
+
+    renderAttendanceSummary(courseId);
+
+    if (!courseId || !date) {
+        list.innerHTML = emptyState("bi-person-check", "Choose a course and a date");
+        save.disabled = true;
+        return;
+    }
+    const students = enrolledStudents(courseId);
+    if (!students.length) {
+        list.innerHTML = emptyState("bi-people", "No students enrolled yet");
+        save.disabled = true;
+        return;
+    }
+    const existing = state.attendance.find((item) => item.id === `${courseId}_${date}`);
+    list.innerHTML = students.map((student) => {
+        const present = existing?.records && student.id in existing.records ? existing.records[student.id] === true : true;
+        return `<label class="attendance-row"><span>${escapeHtml(student.name)}</span>
+          <span class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch"
+            data-student="${escapeHtml(student.id)}" ${present ? "checked" : ""} aria-label="Present: ${escapeHtml(student.name)}"></span></label>`;
+    }).join("");
+    save.disabled = false;
+}
+
+function renderAttendanceSummary(courseId) {
+    const body = byId("attendanceSummaryBody");
+    const sessions = state.attendance.filter((item) => item.courseId === courseId);
+    if (!courseId || !sessions.length) {
+        body.innerHTML = '<tr><td colspan="4" class="text-muted">No attendance recorded for this course yet.</td></tr>';
+        return;
+    }
+    body.innerHTML = enrolledStudents(courseId).map((student) => {
+        const counted = sessions.filter((item) => item.records && student.id in item.records);
+        const present = counted.filter((item) => item.records[student.id] === true).length;
+        const percent = counted.length ? Math.round((present * 100) / counted.length) : 0;
+        const tone = percent >= 75 ? "status-success" : percent >= 50 ? "status-warning" : "status-danger";
+        return `<tr><td>${escapeHtml(student.name)}</td><td>${present}</td><td>${counted.length}</td>
+          <td><span class="status-chip ${tone}">${percent}%</span></td></tr>`;
+    }).join("");
+}
+
+byId("attendanceCourse").addEventListener("change", renderAttendanceEditor);
+byId("attendanceDate").addEventListener("change", renderAttendanceEditor);
+
+byId("saveAttendanceBtn").addEventListener("click", async () => {
+    const button = byId("saveAttendanceBtn");
+    const courseId = byId("attendanceCourse").value;
+    const date = byId("attendanceDate").value;
+    if (!courseId || !date) return;
+    const records = {};
+    byId("attendanceList").querySelectorAll("[data-student]").forEach((input) => {
+        records[input.dataset.student] = input.checked;
+    });
+    setBusy(button, true, "Saving...");
+    try {
+        await setDoc(doc(db, "attendance", `${courseId}_${date}`), {
+            courseId, teacherId: state.uid, date, records, updatedAt: serverTimestamp()
+        });
+        toast("Attendance saved.", "success");
+        await loadAll();
+    } catch (error) {
+        toast(`Could not save attendance: ${error.message}`, "danger");
+    } finally {
+        setBusy(button, false);
+    }
+});
+
+/* ---- announcements ---- */
+
+function renderAnnouncements() {
+    const box = byId("announceList");
+    if (!state.announcements.length) {
+        box.innerHTML = emptyState("bi-megaphone", "No announcements yet", "Post one above and your students will see it.");
+        return;
+    }
+    box.innerHTML = [...state.announcements]
+        .sort((a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt))
+        .map((item) => `<article class="announce-card">
+          <div class="announce-meta"><span class="status-chip status-info">${escapeHtml(courseTitle(item.courseId))}</span>
+            <span>${escapeHtml(formatDate(item.createdAt))}</span></div>
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h6>${escapeHtml(item.title)}</h6>
+            <button type="button" class="btn btn-outline-danger btn-sm" data-action="delete-announcement" data-id="${escapeHtml(item.id)}" aria-label="Delete announcement"><i class="bi bi-trash" aria-hidden="true"></i></button>
+          </div>
+          <p class="announce-body">${escapeHtml(item.body)}</p>
+        </article>`).join("");
+}
+
+byId("announceForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("addAnnounceBtn");
+    const target = byId("announceCourse").value;
+    const title = byId("announceTitle").value.trim();
+    const body = byId("announceBody").value.trim();
+    if (!target || !title || !body) {
+        toast("Choose who to send it to, then enter a title and message.", "warning");
+        return;
+    }
+    const courseIds = target === "__all__" ? state.courses.map((course) => course.id) : [target];
+    setBusy(button, true, "Posting...");
+    try {
+        await Promise.all(courseIds.map((courseId) => addDoc(collection(db, "announcements"), {
+            title, body, scope: "course", courseId,
+            authorId: state.uid,
+            authorName: state.profile.displayName || "User",
+            authorRole: "teacher",
+            createdAt: serverTimestamp()
+        })));
+        byId("announceForm").reset();
+        toast(`Announcement posted to ${courseIds.length} course${courseIds.length === 1 ? "" : "s"}.`, "success");
+        await loadAll();
+    } catch (error) {
+        toast(`Could not post the announcement: ${error.message}`, "danger");
+    } finally {
+        setBusy(button, false);
+    }
+});
+
+/* ---- CSV export ---- */
+
+byId("exportGradesBtn").addEventListener("click", () => {
+    const rows = liveSubmissions();
+    if (!rows.length) {
+        toast("There are no submissions to export yet.", "info");
+        return;
+    }
+    const assignmentById = new Map(state.assignments.map((assignment) => [assignment.id, assignment]));
+    downloadCsv(`assignment-grades-${todayInputValue()}.csv`, [
+        ["Student", "Course", "Assignment", "Marks", "Max marks", "Feedback", "Submitted", "Status"],
+        ...rows.map((submission) => {
+            const assignment = assignmentById.get(submission.assignmentId);
+            const submitted = submission.submittedAt?.toDate?.();
+            return [
+                submission.studentName || "", courseTitle(assignment?.courseId), assignment?.title || "",
+                isGraded(submission) ? submission.grade : "", assignment?.maxMarks || "",
+                submission.feedback || "", submitted ? submitted.toISOString() : "",
+                isGraded(submission) ? "Graded" : "Pending"
+            ];
+        })
+    ]);
+});
+
+byId("exportQuizBtn").addEventListener("click", () => {
+    if (!state.results.length) {
+        toast("There are no quiz results to export yet.", "info");
+        return;
+    }
+    downloadCsv(`quiz-results-${todayInputValue()}.csv`, [
+        ["Student", "Quiz", "Score", "Total", "Percentage", "Date"],
+        ...state.results.map((result) => [
+            result.studentName || "", result.quizTitle || "", result.score ?? "", result.total ?? "",
+            result.percentage ?? "", result.completedAt?.toDate?.().toISOString() || ""
+        ])
+    ]);
 });
 
 /* ---- resources and lectures ---- */

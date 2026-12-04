@@ -31,3 +31,6 @@ Roles: student, teacher, admin. Everything the browser needs lives in `public/`.
 - `enrollments/{studentUid}_{courseId}`, `submissions/{assignmentId}_{studentUid}`, `quizResults/{quizId}_{studentUid}`
 - `chats.courseId` is `general` or a course id. Old chat messages without `courseId` no longer show.
 - Old quiz results (random ids) still display, but students can retake those quizzes once.
+
+## New in v3
+Announcements (admin and teacher), live-class schedule, attendance, lecture progress, certificates, badges, quiz timer/shuffle, rubrics, CSV export, admin analytics, mobile bottom navigation. See [SETUP_GUIDE.md](SETUP_GUIDE.md) for deployment steps.

@@ -34,6 +34,18 @@
     });
   }
 
+  // ---- text size (-2 .. +3 steps of 6%) ----
+  const FONT_KEY = "site-font-step";
+  function readFontStep() {
+    try { return Number(localStorage.getItem(FONT_KEY)) || 0; } catch { return 0; }
+  }
+  function setFontStep(step) {
+    const clamped = Math.max(-2, Math.min(3, step));
+    document.documentElement.style.fontSize = `${100 + clamped * 6}%`;
+    try { localStorage.setItem(FONT_KEY, String(clamped)); } catch { /* ignore */ }
+  }
+  setFontStep(readFontStep());
+
   // First visit: follow the operating system preference.
   const saved = readSavedTheme();
   const initialTheme = saved !== null
@@ -51,6 +63,13 @@
           <button type="button" class="theme-option" data-theme="${theme.id}" aria-pressed="false">
             <span class="theme-swatch" style="background:${theme.color}"></span>${theme.label}
           </button>`).join("")}
+        <div class="font-controls">
+          <span>Text size</span>
+          <span>
+            <button type="button" class="btn btn-outline-secondary" data-font="-1" aria-label="Smaller text">A-</button>
+            <button type="button" class="btn btn-outline-secondary" data-font="1" aria-label="Larger text">A+</button>
+          </span>
+        </div>
       </div>`;
     document.body.append(wrap);
 
@@ -63,6 +82,11 @@
 
     toggle.addEventListener("click", () => setOpen(!menu.classList.contains("show")));
     menu.addEventListener("click", (event) => {
+      const fontButton = event.target.closest("[data-font]");
+      if (fontButton) {
+        setFontStep(readFontStep() + Number(fontButton.dataset.font));
+        return;
+      }
       const option = event.target.closest(".theme-option");
       if (!option) return;
       applyTheme(option.dataset.theme);
