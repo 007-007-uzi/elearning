@@ -1,0 +1,377 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ============================================
+    // HELPER FUNCTIONS
+    // ============================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function userDocExists() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return userDocExists() && userData().get('disabled', false) != true;
+    }
+
+    function getUserRole() {
+      return isActiveUser() ? userData().get('role', '') : '';
+    }
+
+    function isAdmin() {
+      return getUserRole() == 'admin';
+    }
+
+    function isTeacher() {
+      return getUserRole() == 'teacher';
+    }
+
+    function isStudent() {
+      return getUserRole() == 'student';
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isCourseTeacher(courseId) {
+      return isActiveUser() &&
+             courseId != null && courseId != '' &&
+             exists(/databases/$(database)/documents/subjects/$(courseId)) &&
+             get(/databases/$(database)/documents/subjects/$(courseId)).data.teacherId == request.auth.uid;
+    }
+
+    function isEnrolledStudent(courseId) {
+      return isActiveUser() &&
+             courseId != null && courseId != '' &&
+             exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId));
+    }
+
+    function hasCourseAccess(courseId) {
+      return isAdmin() || isCourseTeacher(courseId) || isEnrolledStudent(courseId);
+    }
+
+    // ============================================
+    // USERS COLLECTION
+    // ============================================
+    match /users/{userId} {
+      // Users can always read their own profile (for login/role routing); admins can read all
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+
+      // Only admins can create or delete users
+      allow create, delete: if isAdmin();
+
+      // Users can update only their own displayName/photoURL; admins can update any field
+      allow update: if isAdmin() || (
+        isActiveUser() &&
+        isOwner(userId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL'])
+      );
+    }
+
+    // ============================================
+    // SUBJECTS / COURSES COLLECTION
+    // ============================================
+    match /subjects/{subjectId} {
+      allow read: if isActiveUser();
+
+      allow create: if isAdmin() || (
+        isTeacher() && request.resource.data.teacherId == request.auth.uid
+      );
+
+      allow update, delete: if isAdmin() || isCourseTeacher(subjectId);
+    }
+
+    // ============================================
+    // ENROLLMENTS COLLECTION
+    // ============================================
+    match /enrollments/{enrollmentId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.studentId) ||
+        isOwner(resource.data.teacherId) ||
+        isCourseTeacher(resource.data.courseId) ||
+        isAdmin()
+      );
+
+      allow create: if isActiveUser() && (
+        (isStudent() &&
+         isOwner(request.resource.data.studentId) &&
+         enrollmentId == (request.auth.uid + '_' + request.resource.data.courseId) &&
+         exists(/databases/$(database)/documents/subjects/$(request.resource.data.courseId))) ||
+        isCourseTeacher(request.resource.data.courseId) ||
+        isAdmin()
+      );
+
+      allow update: if isAdmin() || isCourseTeacher(resource.data.courseId);
+
+      allow delete: if isActiveUser() && (
+        isOwner(resource.data.studentId) ||
+        isOwner(resource.data.teacherId) ||
+        isCourseTeacher(resource.data.courseId) ||
+        isAdmin()
+      );
+    }
+
+    // ============================================
+    // ASSIGNMENTS COLLECTION
+    // ============================================
+    match /assignments/{assignmentId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.teacherId) ||
+        hasCourseAccess(resource.data.courseId)
+      );
+
+      allow create: if isActiveUser() && (
+        isAdmin() ||
+        (isCourseTeacher(request.resource.data.courseId) && isOwner(request.resource.data.teacherId))
+      );
+
+      allow update, delete: if isActiveUser() && (
+        isAdmin() ||
+        isOwner(resource.data.teacherId) ||
+        isCourseTeacher(resource.data.courseId)
+      );
+    }
+
+    // ============================================
+    // SUBMISSIONS COLLECTION
+    // ============================================
+    match /submissions/{submissionId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.studentId) ||
+        isOwner(resource.data.teacherId) ||
+        (resource.data.get('courseId', '') != '' && isCourseTeacher(resource.data.courseId)) ||
+        isAdmin()
+      );
+
+      allow create: if isActiveUser() && isStudent() &&
+        isOwner(request.resource.data.studentId) &&
+        request.resource.data.grade == "Pending" &&
+        exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)) &&
+        isEnrolledStudent(get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.courseId);
+
+      allow update: if isActiveUser() && (
+        isAdmin() ||
+        (isStudent() &&
+         isOwner(resource.data.studentId) &&
+         resource.data.grade == "Pending" &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fileUrl', 'submittedAt'])) ||
+        ((isOwner(resource.data.teacherId) ||
+          (resource.data.get('courseId', '') != '' && isCourseTeacher(resource.data.courseId)) ||
+          (exists(/databases/$(database)/documents/assignments/$(resource.data.assignmentId)) &&
+           get(/databases/$(database)/documents/assignments/$(resource.data.assignmentId)).data.teacherId == request.auth.uid)) &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['grade', 'feedback']))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ============================================
+    // QUIZZES COLLECTION
+    // ============================================
+    match /quizzes/{quizId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.teacherId) ||
+        hasCourseAccess(resource.data.courseId)
+      );
+
+      allow create: if isActiveUser() && (
+        (isCourseTeacher(request.resource.data.courseId) || isAdmin()) &&
+        request.resource.data.questions is list &&
+        request.resource.data.questions.size() > 0 &&
+        request.resource.data.questions.size() <= 100 &&
+        request.resource.data.get('timeLimit', 0) >= 0 &&
+        request.resource.data.get('timeLimit', 0) <= 300
+      );
+
+      allow update: if isActiveUser() && (
+        isAdmin() || isOwner(resource.data.teacherId) || isCourseTeacher(resource.data.courseId)
+      ) && request.resource.data.questions.size() <= 100;
+
+      allow delete: if isActiveUser() && (
+        isAdmin() || isOwner(resource.data.teacherId) || isCourseTeacher(resource.data.courseId)
+      );
+    }
+
+    // ============================================
+    // QUIZ RESULTS COLLECTION
+    // ============================================
+    match /quizResults/{resultId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.studentId) ||
+        isOwner(resource.data.teacherId) ||
+        (resource.data.get('courseId', '') != '' && isCourseTeacher(resource.data.courseId)) ||
+        isAdmin()
+      );
+
+      allow create: if isActiveUser() && isStudent() &&
+        isOwner(request.resource.data.studentId) &&
+        resultId == (request.resource.data.quizId + '_' + request.auth.uid) &&
+        (request.resource.data.get('courseId', '') == '' || isEnrolledStudent(request.resource.data.courseId));
+
+      allow update: if isAdmin();
+
+      allow delete: if isAdmin() || isOwner(resource.data.teacherId);
+    }
+
+    // ============================================
+    // LECTURES COLLECTION
+    // ============================================
+    match /lectures/{lectureId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.teacherId) ||
+        hasCourseAccess(resource.data.courseId)
+      );
+
+      allow create: if isActiveUser() && (
+        isAdmin() || isCourseTeacher(request.resource.data.courseId)
+      );
+
+      allow update, delete: if isActiveUser() && (
+        isAdmin() || isOwner(resource.data.teacherId) || isCourseTeacher(resource.data.courseId)
+      );
+    }
+
+    // ============================================
+    // RESOURCES COLLECTION
+    // ============================================
+    match /resources/{resourceId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.teacherId) ||
+        hasCourseAccess(resource.data.courseId)
+      );
+
+      allow create: if isActiveUser() && (
+        isAdmin() || isCourseTeacher(request.resource.data.courseId)
+      );
+
+      allow update, delete: if isActiveUser() && (
+        isAdmin() || isOwner(resource.data.teacherId) || isCourseTeacher(resource.data.courseId)
+      );
+    }
+
+    // ============================================
+    // LECTURE PROGRESS COLLECTION
+    // ============================================
+    match /lectureProgress/{progressId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.studentId) ||
+        isOwner(resource.data.teacherId) ||
+        isCourseTeacher(resource.data.courseId) ||
+        isAdmin()
+      );
+
+      allow create, update: if isActiveUser() && isStudent() &&
+        isOwner(request.resource.data.studentId) &&
+        isEnrolledStudent(request.resource.data.courseId);
+
+      allow delete: if isActiveUser() && (
+        isOwner(resource.data.studentId) ||
+        isOwner(resource.data.teacherId) ||
+        isCourseTeacher(resource.data.courseId) ||
+        isAdmin()
+      );
+    }
+
+    // ============================================
+    // LIVE CLASSES COLLECTION
+    // ============================================
+    match /liveClasses/{classId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.teacherId) ||
+        hasCourseAccess(resource.data.courseId)
+      );
+
+      allow create: if isActiveUser() && (
+        isAdmin() || isCourseTeacher(request.resource.data.courseId)
+      );
+
+      allow update, delete: if isActiveUser() && (
+        isAdmin() || isOwner(resource.data.teacherId) || isCourseTeacher(resource.data.courseId)
+      );
+    }
+
+    // ============================================
+    // ATTENDANCE COLLECTION
+    // ============================================
+    match /attendance/{attendanceId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.teacherId) ||
+        hasCourseAccess(resource.data.courseId)
+      );
+
+      allow create, update: if isActiveUser() && (
+        isAdmin() || isCourseTeacher(request.resource.data.courseId)
+      );
+
+      allow delete: if isActiveUser() && (
+        isAdmin() || isOwner(resource.data.teacherId) || isCourseTeacher(resource.data.courseId)
+      );
+    }
+
+    // ============================================
+    // ANNOUNCEMENTS COLLECTION
+    // ============================================
+    match /announcements/{announcementId} {
+      allow read: if isActiveUser() && (
+        isAdmin() ||
+        resource.data.scope == "all" ||
+        resource.data.courseId == null ||
+        resource.data.courseId == "" ||
+        isOwner(resource.data.authorId) ||
+        hasCourseAccess(resource.data.courseId)
+      );
+
+      allow create: if isActiveUser() && (
+        isAdmin() ||
+        (isTeacher() && isCourseTeacher(request.resource.data.courseId))
+      );
+
+      allow update, delete: if isActiveUser() && (
+        isAdmin() ||
+        isOwner(resource.data.authorId) ||
+        (resource.data.get('courseId', '') != '' && isCourseTeacher(resource.data.courseId))
+      );
+    }
+
+    // ============================================
+    // CHATS COLLECTION
+    // ============================================
+    match /chats/{chatId} {
+      allow read: if isActiveUser() && (
+        resource.data.courseId == "general" ||
+        hasCourseAccess(resource.data.courseId)
+      );
+
+      allow create: if isActiveUser() &&
+        isOwner(request.resource.data.senderId) &&
+        request.resource.data.timestamp == request.time &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 2000 &&
+        (request.resource.data.courseId == "general" || hasCourseAccess(request.resource.data.courseId));
+
+      allow update, delete: if false;
+    }
+
+    // ============================================
+    // CERTIFICATES COLLECTION
+    // ============================================
+    match /certificates/{certificateId} {
+      allow read: if isActiveUser() && (
+        isOwner(resource.data.studentId) ||
+        isCourseTeacher(resource.data.courseId) ||
+        isAdmin()
+      );
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}
