@@ -60,3 +60,14 @@ ya zip extract karke khud:
 ```
 git add . && git commit -m "Update" && git push
 ```
+
+## 11. GitHub se automatic deploy (optional)
+`.github/workflows/deploy.yml` har baar `main` par push/merge hone par rules, indexes aur hosting khud deploy kar deta hai.
+Aik baar setup:
+1. Google Cloud Console > IAM > Service Accounts > `firebase-adminsdk-...` account > Keys > Add key > JSON download karo.
+2. GitHub repo > Settings > Secrets and variables > Actions > New repository secret:
+   - Name: `FIREBASE_SERVICE_ACCOUNT`
+   - Value: poori JSON file ka content.
+3. Us account ko role dein: Firebase Admin (ya Firebase Rules Admin + Firebase Hosting Admin + Cloud Datastore Index Admin).
+4. Actions tab mein "Deploy to Firebase" > Run workflow se test karo.
+JSON key kisi ko mat dikhao aur repo mein commit mat karo.

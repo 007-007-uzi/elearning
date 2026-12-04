@@ -1,5 +1,8 @@
 # E-Learning Platform
 
+**Live site:** https://e-learning--platform-dde92.web.app
+
+
 Static web app (HTML/CSS/JS) on Firebase Hosting + Firestore + Auth, with Cloudinary for file uploads.
 Roles: student, teacher, admin. Everything the browser needs lives in `public/`.
 
