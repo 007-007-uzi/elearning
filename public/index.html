@@ -35,6 +35,15 @@
 
           <form id="loginForm" novalidate>
             <div class="mb-3">
+              <label for="role" class="form-label">Login as</label>
+              <select class="form-select" id="role">
+                <option value="student">Student</option>
+                <option value="teacher">Teacher</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
               <label for="email" class="form-label">Email</label>
               <input type="email" class="form-control" id="email" autocomplete="username" required>
             </div>
@@ -59,7 +68,7 @@
           </form>
         </div>
       </div>
-      <p class="login-footnote">Your role (student, teacher or admin) is detected automatically.</p>
+      <p class="login-footnote">Pick the role of your account. It is checked against your saved profile, so a wrong choice is refused.</p>
     </section>
   </main>
 

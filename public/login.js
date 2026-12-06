@@ -11,6 +11,10 @@ const emailInput = document.getElementById("email");
 const passwordInput = document.getElementById("password");
 const forgotBtn = document.getElementById("forgotPasswordBtn");
 const passwordToggle = document.getElementById("passwordToggle");
+const roleSelect = document.getElementById("role");
+const ROLE_LABELS = { student: "Student", teacher: "Teacher", admin: "Admin" };
+
+try { roleSelect.value = localStorage.getItem("login-role") || "student"; } catch { /* storage blocked */ }
 
 const ROLE_PAGES = { student: "student.html", teacher: "teacher.html", admin: "admin.html" };
 
@@ -28,7 +32,7 @@ function setLoading(loading) {
 
 // Reads the stored profile and sends the person to the right dashboard.
 // Returns false (after signing out) when the account cannot be used.
-async function routeUser(user) {
+async function routeUser(user, chosenRole = "") {
     const snapshot = await getDoc(doc(db, "users", user.uid));
     if (!snapshot.exists()) {
         await signOut(auth);
@@ -47,6 +51,15 @@ async function routeUser(user) {
         showMessage("danger", "Your account has an unknown role. Contact an administrator.");
         return false;
     }
+    // The dropdown is only a convenience check: the role that counts is the one
+    // stored in Firestore, which a visitor cannot change.
+    if (chosenRole && chosenRole !== profile.role) {
+        await signOut(auth);
+        showMessage("warning", `This is a ${ROLE_LABELS[profile.role]} account. Choose "${ROLE_LABELS[profile.role]}" in "Login as" and sign in again.`);
+        roleSelect.value = profile.role;
+        return false;
+    }
+    try { localStorage.setItem("login-role", profile.role); } catch { /* storage blocked */ }
     showMessage("success", "Signed in. Redirecting...");
     window.location.href = page;
     return true;
@@ -78,7 +91,7 @@ form.addEventListener("submit", async (event) => {
 
     try {
         const { user } = await signInWithEmailAndPassword(auth, email, password);
-        const routed = await routeUser(user);
+        const routed = await routeUser(user, roleSelect.value);
         if (!routed) setLoading(false);
     } catch (error) {
         if (auth.currentUser) await signOut(auth);

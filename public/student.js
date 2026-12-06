@@ -66,11 +66,29 @@ async function loadAll() {
         const existing = new Set(state.subjects.map((subject) => subject.id));
         state.enrolledIds = new Set(enrollSnap.docs.map((item) => item.data().courseId).filter((id) => existing.has(id)));
 
-        await Promise.all([loadCourseContent(), loadSubmissions(), loadResults(), loadAnnouncements(), loadLectureProgress()]);
+        await loadSafely({
+            "course content": loadCourseContent, submissions: loadSubmissions, "quiz results": loadResults,
+            announcements: loadAnnouncements, "lecture progress": loadLectureProgress
+        });
         renderAll();
     } catch (error) {
         console.error("Could not load student dashboard:", error);
         toast(`Could not load your dashboard: ${error.message}`, "danger");
+    }
+}
+
+// Runs every loader even if one fails (for example, rules not deployed yet),
+// so a single missing permission does not blank the whole dashboard.
+async function loadSafely(loaders) {
+    const names = Object.keys(loaders);
+    const settled = await Promise.allSettled(names.map((name) => loaders[name]()));
+    const failed = names.filter((name, index) => {
+        if (settled[index].status === "fulfilled") return false;
+        console.error(`Could not load ${name}:`, settled[index].reason);
+        return true;
+    });
+    if (failed.length) {
+        toast(`Some data could not load (${failed.join(", ")}). Ask the administrator to deploy the latest Firestore rules and indexes.`, "warning");
     }
 }
 
@@ -81,11 +99,19 @@ async function loadCourseContent() {
         getDocs(query(collection(db, name), where("courseId", "==", courseId)))
     )).then((snaps) => snaps.flatMap((snap) => snap.docs.map((item) => ({ id: item.id, ...item.data() }))));
 
-    const [assignments, quizzes, resources, lectures, liveClasses, attendance] = await Promise.all([
-        fetchAll("assignments"), fetchAll("quizzes"), fetchAll("resources"), fetchAll("lectures"),
-        fetchAll("liveClasses"), fetchAll("attendance")
-    ]);
-    Object.assign(state, { assignments, quizzes, resources, lectures, liveClasses, attendance });
+    const names = ["assignments", "quizzes", "resources", "lectures", "liveClasses", "attendance"];
+    const settled = await Promise.allSettled(names.map(fetchAll));
+    const failed = [];
+    names.forEach((name, index) => {
+        if (settled[index].status === "fulfilled") {
+            state[name] = settled[index].value;
+        } else {
+            state[name] = [];
+            failed.push(name);
+            console.error(`Could not load ${name}:`, settled[index].reason);
+        }
+    });
+    if (failed.length) throw new Error(`could not read ${failed.join(", ")}`);
 }
 
 async function loadSubmissions() {

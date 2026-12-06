@@ -60,12 +60,22 @@ const mine = (name, field = "teacherId") => getDocs(query(collection(db, name), 
 
 async function loadAll() {
     try {
+        const jobs = [
+            ["subjects"], ["assignments"], ["quizzes"], ["resources"], ["lectures"], ["submissions"],
+            ["enrollments"], ["quizResults"], ["liveClasses"], ["attendance"], ["announcements", "authorId"]
+        ];
+        const settled = await Promise.allSettled(jobs.map(([name, field]) => mine(name, field)));
+        const failed = [];
         const [courses, assignments, quizzes, resources, lectures, submissions, enrollments, results,
-            liveClasses, attendance, announcements] = await Promise.all([
-            mine("subjects"), mine("assignments"), mine("quizzes"), mine("resources"),
-            mine("lectures"), mine("submissions"), mine("enrollments"), mine("quizResults"),
-            mine("liveClasses"), mine("attendance"), mine("announcements", "authorId")
-        ]);
+            liveClasses, attendance, announcements] = settled.map((outcome, index) => {
+            if (outcome.status === "fulfilled") return outcome.value;
+            failed.push(jobs[index][0]);
+            console.error(`Could not load ${jobs[index][0]}:`, outcome.reason);
+            return [];
+        });
+        if (failed.length) {
+            toast(`Some data could not load (${failed.join(", ")}). Deploy the latest Firestore rules and indexes: firebase deploy --only firestore:rules,firestore:indexes`, "warning");
+        }
         Object.assign(state, {
             courses, assignments, quizzes, resources, lectures, submissions, enrollments, results,
             liveClasses, attendance, announcements
