@@ -4,7 +4,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
 import {
-    addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc
+    addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import {
     cascadeDeleteCourse, emptyState, escapeHtml, formatDate, initTabs, requireRole, setBusy,
@@ -12,10 +12,12 @@ import {
 } from "./common.js?v=4";
 
 const byId = (id) => document.getElementById(id);
+const editUserModal = new bootstrap.Modal(byId("editUserModal"));
 
 const state = { uid: "", profile: null, users: [], courses: [], enrollments: [], announcements: [] };
 let rolesChart;
 let courseChart;
+let editingUserId = null;
 
 requireRole(auth, db, "admin", async ({ user, profile }) => {
     state.uid = user.uid;
@@ -76,11 +78,17 @@ function renderUsers() {
 
     body.innerHTML = users.map((user) => {
         const isSelf = user.id === state.uid;
-        const canToggle = user.role !== "admin" && !isSelf;
-        const toggle = canToggle
-            ? `<button type="button" class="btn btn-sm ${user.disabled ? "btn-outline-success" : "btn-outline-danger"}"
+        const canManage = user.role !== "admin" && !isSelf;
+        const editBtn = `<button type="button" class="btn btn-sm btn-outline-primary" data-action="edit-user" data-id="${escapeHtml(user.id)}"
+                 title="Edit user"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</button>`;
+        const toggle = canManage
+            ? `<button type="button" class="btn btn-sm ${user.disabled ? "btn-outline-success" : "btn-outline-warning"}"
                  data-action="toggle-user" data-id="${escapeHtml(user.id)}" data-disabled="${user.disabled === true}">
                  ${user.disabled === true ? "Enable" : "Disable"}</button>`
+            : "";
+        const delBtn = canManage
+            ? `<button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-user" data-id="${escapeHtml(user.id)}"
+                 title="Delete user"><i class="bi bi-trash" aria-hidden="true"></i> Delete</button>`
             : "";
         const reset = user.email
             ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset-password" data-email="${escapeHtml(user.email)}"
@@ -91,7 +99,7 @@ function renderUsers() {
           <td>${escapeHtml(user.email || "N/A")}</td>
           <td><span class="badge bg-secondary text-capitalize">${escapeHtml(user.role || "N/A")}</span>
             ${user.disabled === true ? '<span class="badge bg-danger ms-1">Disabled</span>' : ""}</td>
-          <td class="text-end text-nowrap">${reset} ${toggle}</td>
+          <td class="text-end text-nowrap">${editBtn} ${reset} ${toggle} ${delBtn}</td>
         </tr>`;
     }).join("");
 }
@@ -123,7 +131,9 @@ document.addEventListener("click", async (event) => {
     if (!button) return;
     const { action, id } = button.dataset;
 
-    if (action === "toggle-user") await toggleUser(id, button);
+    if (action === "edit-user") openEditUser(id);
+    else if (action === "toggle-user") await toggleUser(id, button);
+    else if (action === "delete-user") await removeUser(id, button);
     else if (action === "reset-password") await resetPassword(button.dataset.email, button);
     else if (action === "delete-course") await deleteCourse(id, button);
     else if (action === "delete-announcement") await deleteAnnouncement(id, button);
@@ -140,6 +150,110 @@ async function toggleUser(userId, button) {
     } catch (error) {
         button.disabled = false;
         toast(`Could not update user status: ${error.message}`, "danger");
+    }
+}
+
+function openEditUser(userId) {
+    const user = state.users.find((item) => item.id === userId);
+    if (!user) return;
+    editingUserId = userId;
+    const isSelf = userId === state.uid;
+    byId("editUserName").value = user.displayName || "";
+    byId("editUserEmail").value = user.email || "";
+    byId("editUserRole").value = user.role || "student";
+    byId("editUserDisabled").checked = user.disabled === true;
+    byId("editUserRole").disabled = isSelf;
+    byId("editUserDisabled").disabled = isSelf;
+    editUserModal.show();
+}
+
+byId("editUserForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!editingUserId) return;
+    const user = state.users.find((item) => item.id === editingUserId);
+    const displayName = byId("editUserName").value.trim();
+    if (!displayName) {
+        toast("Enter a name.", "warning");
+        return;
+    }
+
+    const button = byId("saveUserBtn");
+    setBusy(button, true, "Saving...");
+    try {
+        const isSelf = editingUserId === state.uid;
+        const updates = isSelf
+            ? { displayName }
+            : {
+                displayName,
+                role: byId("editUserRole").value,
+                disabled: byId("editUserDisabled").checked
+            };
+        await updateDoc(doc(db, "users", editingUserId), updates);
+
+        // Keep cached display names in sync on courses and student records
+        if (user && displayName !== user.displayName) {
+            const [coursesSnap, enrollSnap] = await Promise.all([
+                getDocs(query(collection(db, "subjects"), where("teacherId", "==", editingUserId))),
+                getDocs(query(collection(db, "enrollments"), where("studentId", "==", editingUserId)))
+            ]);
+            await Promise.all([
+                ...coursesSnap.docs.map((item) => updateDoc(item.ref, { teacherName: displayName })),
+                ...enrollSnap.docs.map((item) => updateDoc(item.ref, { studentName: displayName }))
+            ]);
+        }
+
+        editUserModal.hide();
+        toast("User updated.", "success");
+        await loadAll();
+    } catch (error) {
+        toast(`Could not update user: ${error.message}`, "danger");
+    } finally {
+        setBusy(button, false);
+    }
+});
+
+async function removeUser(userId, button) {
+    const user = state.users.find((item) => item.id === userId);
+    if (!user || userId === state.uid || user.role === "admin") return;
+
+    const label = user.displayName || user.email || "this user";
+    const extra = user.role === "teacher"
+        ? "This will also delete all courses, assignments, quizzes, lectures and resources created by this teacher."
+        : "This will also delete their enrollments, submissions, quiz results and lecture progress.";
+    if (!confirm(`Delete ${user.role || "user"} "${label}"? ${extra} This cannot be undone.`)) return;
+
+    button.disabled = true;
+    try {
+        // Delete any courses owned by this user (and all nested course data)
+        const teacherCourses = state.courses.filter((course) => course.teacherId === userId);
+        for (const course of teacherCourses) {
+            await cascadeDeleteCourse(db, course.id);
+        }
+
+        // Delete remaining user-authored announcements, teacher submissions, and student records
+        const [annSnap, teacherSubSnap, enrollSnap, progressSnap, subSnap, quizResSnap] = await Promise.all([
+            getDocs(query(collection(db, "announcements"), where("authorId", "==", userId))),
+            getDocs(query(collection(db, "submissions"), where("teacherId", "==", userId))),
+            getDocs(query(collection(db, "enrollments"), where("studentId", "==", userId))),
+            getDocs(query(collection(db, "lectureProgress"), where("studentId", "==", userId))),
+            getDocs(query(collection(db, "submissions"), where("studentId", "==", userId))),
+            getDocs(query(collection(db, "quizResults"), where("studentId", "==", userId)))
+        ]);
+        await Promise.all([
+            ...annSnap.docs.map((item) => deleteDoc(item.ref)),
+            ...teacherSubSnap.docs.map((item) => deleteDoc(item.ref)),
+            ...enrollSnap.docs.map((item) => deleteDoc(item.ref)),
+            ...progressSnap.docs.map((item) => deleteDoc(item.ref)),
+            ...subSnap.docs.map((item) => deleteDoc(item.ref)),
+            ...quizResSnap.docs.map((item) => deleteDoc(item.ref))
+        ]);
+
+        await deleteDoc(doc(db, "users", userId));
+        toast(`${label} deleted and access revoked.`, "success");
+        await loadAll();
+    } catch (error) {
+        button.disabled = false;
+        toast(`Could not delete user: ${error.message}`, "danger");
     }
 }
 
@@ -346,7 +460,11 @@ byId("addUserForm").addEventListener("submit", async (event) => {
                 console.error("Could not clean up incomplete Auth account:", cleanupError);
             }
         }
-        toast(`Error adding user: ${error.message}`, "danger");
+        if (error.code === "auth/email-already-in-use") {
+            toast("This email already exists in Firebase Auth. Delete it in Firebase Console > Authentication if you want to recreate this account.", "danger");
+        } else {
+            toast(`Error adding user: ${error.message}`, "danger");
+        }
     } finally {
         // Clean up secondary app
         if (secondaryApp) {
