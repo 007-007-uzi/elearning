@@ -1,4 +1,4 @@
-import { auth, db, uploadToCloudinary } from "./firebase-config.js";
+import { auth, db, uploadToCloudinary } from "./firebase-config.js?v=8";
 import {
     addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query,
     serverTimestamp, setDoc, updateDoc, where

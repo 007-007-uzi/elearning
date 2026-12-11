@@ -1,4 +1,4 @@
-import { auth, db, firebaseConfig } from "./firebase-config.js";
+import { auth, db, firebaseConfig } from "./firebase-config.js?v=8";
 import {
     createUserWithEmailAndPassword, deleteUser, getAuth, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
