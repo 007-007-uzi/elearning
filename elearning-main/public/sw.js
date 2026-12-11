@@ -2,7 +2,7 @@
 // - Pages: network first, fall back to cache, then to offline.html
 // - Own static files and CDN libraries: stale-while-revalidate
 // - Firebase / Cloudinary / Streamlit traffic is never intercepted
-const CACHE_NAME = "elearning-v9";
+const CACHE_NAME = "elearning-v10";
 
 const APP_SHELL = [
   "offline.html",
@@ -51,7 +51,7 @@ async function networkFirst(request, fallbackOffline = false) {
     }
     return response;
   } catch {
-    const cached = await caches.match(request);
+    const cached = await caches.match(request, { ignoreSearch: true });
     if (cached) return cached;
     return fallbackOffline ? caches.match("offline.html") : Response.error();
   }

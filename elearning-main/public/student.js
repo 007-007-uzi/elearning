@@ -196,11 +196,11 @@ function renderOverview() {
               ${dueBadge(assignment)}</li>`).join("")}</ul>`
         : emptyState("bi-emoji-smile", "You're all caught up", state.enrolledIds.size ? "No assignments waiting for you." : "Enroll in a course to see its assignments.");
 
+    const assignmentById = new Map(state.assignments.map((assignment) => [assignment.id, assignment]));
     const graded = [...state.submissions.values()]
-        .filter(isGraded)
+        .filter((submission) => isGraded(submission) && assignmentById.has(submission.assignmentId))
         .sort((a, b) => timestampMillis(b.submittedAt) - timestampMillis(a.submittedAt))
         .slice(0, 5);
-    const assignmentById = new Map(state.assignments.map((assignment) => [assignment.id, assignment]));
 
     byId("recentGradesList").innerHTML = graded.length
         ? `<ul class="mini-list">${graded.map((submission) => {
@@ -416,7 +416,8 @@ function renderProgress() {
     }
 
     const assignmentById = new Map(state.assignments.map((assignment) => [assignment.id, assignment]));
-    const graded = [...state.submissions.values()].filter(isGraded);
+    const graded = [...state.submissions.values()]
+        .filter((submission) => isGraded(submission) && assignmentById.has(submission.assignmentId));
     byId("gradesBody").innerHTML = graded.length
         ? graded.map((submission) => {
             const assignment = assignmentById.get(submission.assignmentId);
@@ -645,7 +646,10 @@ function startQuizTimer(quiz) {
     quizTimerId = setInterval(tick, 1000);
 }
 
-byId("quizModal").addEventListener("hidden.bs.modal", stopQuizTimer);
+byId("quizModal").addEventListener("hidden.bs.modal", () => {
+    stopQuizTimer();
+    activeQuiz = null;
+});
 
 byId("quizTakeForm").addEventListener("change", () => {
     if (activeQuiz) updateQuizProgress();
@@ -1057,7 +1061,9 @@ byId("backGlobalChat")?.addEventListener("click", closeChat);
 async function sendChat() {
     const text = chatInput.value.trim();
     if (!text) return;
+    const sendBtn = byId("sendGlobalChatBtn");
     chatInput.disabled = true;
+    sendBtn.disabled = true;
     try {
         await addDoc(collection(db, "chats"), {
             senderId: state.uid,
@@ -1072,6 +1078,7 @@ async function sendChat() {
         toast(`Failed to send message: ${error.message}`, "danger");
     } finally {
         chatInput.disabled = false;
+        sendBtn.disabled = false;
         chatInput.focus();
     }
 }

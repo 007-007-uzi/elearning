@@ -1034,7 +1034,9 @@ byId("backChatBtn")?.addEventListener("click", closeChat);
 async function sendChat() {
     const text = chatInput.value.trim();
     if (!text) return;
+    const sendBtn = byId("sendChatBtn");
     chatInput.disabled = true;
+    sendBtn.disabled = true;
     try {
         await addDoc(collection(db, "chats"), {
             senderId: state.uid,
@@ -1049,6 +1051,7 @@ async function sendChat() {
         toast(`Failed to send message: ${error.message}`, "danger");
     } finally {
         chatInput.disabled = false;
+        sendBtn.disabled = false;
         chatInput.focus();
     }
 }

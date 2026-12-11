@@ -190,15 +190,21 @@ byId("editUserForm").addEventListener("submit", async (event) => {
             };
         await updateDoc(doc(db, "users", editingUserId), updates);
 
-        // Keep cached display names in sync on courses and student records
+        // Keep cached display names in sync on courses, enrollments, submissions, quiz results and announcements
         if (user && displayName !== user.displayName) {
-            const [coursesSnap, enrollSnap] = await Promise.all([
+            const [coursesSnap, enrollSnap, subSnap, quizResSnap, annSnap] = await Promise.all([
                 getDocs(query(collection(db, "subjects"), where("teacherId", "==", editingUserId))),
-                getDocs(query(collection(db, "enrollments"), where("studentId", "==", editingUserId)))
+                getDocs(query(collection(db, "enrollments"), where("studentId", "==", editingUserId))),
+                getDocs(query(collection(db, "submissions"), where("studentId", "==", editingUserId))),
+                getDocs(query(collection(db, "quizResults"), where("studentId", "==", editingUserId))),
+                getDocs(query(collection(db, "announcements"), where("authorId", "==", editingUserId)))
             ]);
             await Promise.all([
                 ...coursesSnap.docs.map((item) => updateDoc(item.ref, { teacherName: displayName })),
-                ...enrollSnap.docs.map((item) => updateDoc(item.ref, { studentName: displayName }))
+                ...enrollSnap.docs.map((item) => updateDoc(item.ref, { studentName: displayName })),
+                ...subSnap.docs.map((item) => updateDoc(item.ref, { studentName: displayName })),
+                ...quizResSnap.docs.map((item) => updateDoc(item.ref, { studentName: displayName })),
+                ...annSnap.docs.map((item) => updateDoc(item.ref, { authorName: displayName }))
             ]);
         }
 
@@ -230,10 +236,11 @@ async function removeUser(userId, button) {
             await cascadeDeleteCourse(db, course.id);
         }
 
-        // Delete remaining user-authored announcements, teacher submissions, and student records
-        const [annSnap, teacherSubSnap, enrollSnap, progressSnap, subSnap, quizResSnap] = await Promise.all([
+        // Delete remaining user-authored announcements, teacher submissions/quizResults, and student records
+        const [annSnap, teacherSubSnap, teacherQuizSnap, enrollSnap, progressSnap, subSnap, quizResSnap] = await Promise.all([
             getDocs(query(collection(db, "announcements"), where("authorId", "==", userId))),
             getDocs(query(collection(db, "submissions"), where("teacherId", "==", userId))),
+            getDocs(query(collection(db, "quizResults"), where("teacherId", "==", userId))),
             getDocs(query(collection(db, "enrollments"), where("studentId", "==", userId))),
             getDocs(query(collection(db, "lectureProgress"), where("studentId", "==", userId))),
             getDocs(query(collection(db, "submissions"), where("studentId", "==", userId))),
@@ -242,6 +249,7 @@ async function removeUser(userId, button) {
         await Promise.all([
             ...annSnap.docs.map((item) => deleteDoc(item.ref)),
             ...teacherSubSnap.docs.map((item) => deleteDoc(item.ref)),
+            ...teacherQuizSnap.docs.map((item) => deleteDoc(item.ref)),
             ...enrollSnap.docs.map((item) => deleteDoc(item.ref)),
             ...progressSnap.docs.map((item) => deleteDoc(item.ref)),
             ...subSnap.docs.map((item) => deleteDoc(item.ref)),
